@@ -1,0 +1,95 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: donut-hole-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-donuthole}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-donuthole_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-donuthole}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-donuthole}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - donuthole-network
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: donut-hole-pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@donuthole.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-admin}
+    volumes:
+      - ./pgadmin_data:/var/lib/pgadmin
+    ports:
+      - "${PGADMIN_PORT:-5050}:80"
+    networks:
+      - donuthole-network
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: donut-hole-backend
+    env_file:
+      - .env
+    dns:
+      - 192.168.0.171
+      - 192.168.0.120
+    environment:
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:5174,http://127.0.0.1:5173,http://127.0.0.1:5174,http://192.168.0.120:5174}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-donuthole}:${POSTGRES_PASSWORD:-donuthole_secret}@postgres:5432/${POSTGRES_DB:-donuthole}
+      PIHOLE_URL: ${PIHOLE_URL:-http://pihole:80}
+      PIHOLE_PASSWORD: ${PIHOLE_PASSWORD:-}
+      JWT_SECRET: ${JWT_SECRET:-change_me_in_production}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      EXPORT_PATH: /app/exports
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-change_me}
+    volumes:
+      - ./exports:/app/exports
+    expose:
+      - "8343"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8343/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - donuthole-network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: donut-hole-frontend
+    environment:
+      # Frontend server routes proxy to backend over Docker network
+      BACKEND_URL: http://backend:8343
+    ports:
+      - "${FRONTEND_PORT:-5174}:5173"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - donuthole-network
+
+volumes:
+  postgres_data:
+  pgadmin_data:
+
+networks:
+  donuthole-network:
+    driver: bridge

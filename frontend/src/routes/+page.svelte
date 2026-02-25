@@ -1,0 +1,365 @@
+<script lang="ts">
+  import { api } from '$lib/api/client';
+  import StatsCard from '$lib/components/StatsCard.svelte';
+  import CompositionBar from '$lib/components/CompositionBar.svelte';
+  import { show, snackbar } from '$lib/utils/toast';
+  import TimeSeriesWidget from '$lib/components/TimeSeriesWidget.svelte';
+  import Radar from 'lucide-svelte/icons/radar';
+  import BrainCircuit from 'lucide-svelte/icons/brain-circuit';
+  import Loader2 from 'lucide-svelte/icons/loader-2';
+
+  let stats: any = $state(null);
+  let loading = $state(true);
+  let scanning = $state(false);
+  let analyzing = $state(false);
+  let initialLoad = $state(false);
+  let timeseriesPeriod: 'day' | 'week' | 'month' = 'week';
+  type TrendDirection = 'up' | 'down' | 'neutral';
+
+  function resolveTrend(value: any, key: string, fallback: TrendDirection) {
+    const trend = value?.trends?.[key];
+    const direction = (trend?.direction as TrendDirection) ?? fallback;
+    const percent = typeof trend?.percent === 'number' ? trend.percent : null;
+    return { direction, percent };
+  }
+
+  let totalTrend = $derived(
+    stats
+      ? resolveTrend(stats, 'total_domains', 'up')
+      : resolveTrend(null, 'total_domains', 'up')
+  );
+  let pendingTrend = $derived(
+    stats
+      ? resolveTrend(stats, 'pending_review', 'up')
+      : resolveTrend(null, 'pending_review', 'up')
+  );
+  let blockedTrend = $derived(
+    stats
+      ? resolveTrend(stats, 'block', 'down')
+      : resolveTrend(null, 'block', 'down')
+  );
+  let approvedTrend = $derived(
+    stats
+      ? resolveTrend(stats, 'approve', 'up')
+      : resolveTrend(null, 'approve', 'up')
+  );
+
+  async function handleScan() {
+    try {
+      scanning = true;
+      snackbar('Fetching domains from Pi-hole...');
+      await api.ingestDomains();
+      stats = await api.getStats();
+      show('Pi-hole scan completed successfully.', 'success');
+    } catch (e) {
+      console.error('Failed to scan:', e);
+      show('Scan failed: ' + (e instanceof Error ? e.message : String(e)), 'error');
+    } finally {
+      scanning = false;
+    }
+  }
+
+  async function handleAnalyze() {
+    try {
+      analyzing = true;
+      snackbar('Analyzing domains...');
+      await api.analyzeAllDomains();
+      stats = await api.getStats();
+      show('Analysis complete!', 'success');
+    } catch (e) {
+      console.error('Failed to analyze:', e);
+      show('Analysis failed: ' + (e instanceof Error ? e.message : String(e)), 'error');
+    } finally {
+      analyzing = false;
+    }
+  }
+
+  $effect(() => {
+    if (initialLoad) return;
+
+    initialLoad = true;
+
+    (async () => {
+      try {
+        stats = await api.getStats();
+      } catch (e) {
+        console.error('Failed to load stats:', e);
+      } finally {
+        loading = false;
+      }
+    })();
+  });
+
+  let categoryData = $derived(
+    stats
+      ? Object.entries(stats.by_category).map(([label, value]) => ({
+          label,
+          value: value as number
+        }))
+      : []
+  );
+
+  let decisionData = $derived(
+    stats
+      ? Object.entries(stats.by_decision).map(([label, value]) => ({
+          label,
+          value: value as number
+        }))
+      : []
+  );
+</script>
+
+<svelte:head>
+  <title>Donut-Hole · Dashboard</title>
+  <meta
+    name="description"
+    content="Monitor domains, classifications, and alerts with the Donut-Hole dashboard."
+  />
+</svelte:head>
+
+<div class="page">
+  <div class="header">
+    <h1>Dashboard</h1>
+    <div class="actions">
+      <button class="btn-primary" onclick={handleScan} disabled={scanning}>
+        {#if scanning}
+          <Loader2 size={16} class="spin" aria-hidden="true" /> Scanning&hellip;
+        {:else}
+          <Radar size={16} aria-hidden="true" /> Scan Pi-hole
+        {/if}
+      </button>
+      <button class="btn-secondary" onclick={handleAnalyze} disabled={analyzing || scanning}>
+        {#if analyzing}
+          <Loader2 size={16} class="spin" aria-hidden="true" /> Analyzing&hellip;
+        {:else}
+          <BrainCircuit size={16} aria-hidden="true" /> Analyze All
+        {/if}
+      </button>
+    </div>
+  </div>
+  
+  {#if loading}
+    <div class="loading">Loading...</div>
+  {:else if stats}
+    <div class="stats-grid" class:dimmed={scanning || analyzing}>
+      <StatsCard 
+        title="Total Domains" 
+        value={stats.total_domains}
+        subtitle="tracked domains"
+        trendDirection={totalTrend.direction}
+        trendPercent={totalTrend.percent}
+      />
+      <StatsCard 
+        title="Pending Review" 
+        value={stats.pending_review}
+        subtitle="awaiting decision"
+        trendDirection={pendingTrend.direction}
+        trendPercent={pendingTrend.percent}
+      />
+      <StatsCard 
+        title="Blocked" 
+        value={stats.by_decision?.block || 0}
+        subtitle="blocked domains"
+        trendDirection={blockedTrend.direction}
+        trendPercent={blockedTrend.percent}
+      />
+      <StatsCard 
+        title="Approved" 
+        value={stats.by_decision?.approve || 0}
+        subtitle="allowed domains"
+        trendDirection={approvedTrend.direction}
+        trendPercent={approvedTrend.percent}
+      />
+    </div>
+    
+    <div class="charts" class:dimmed={scanning || analyzing}>
+      <div class="chart-card">
+        <h2>By Category</h2>
+        <CompositionBar data={categoryData} total={stats.total_domains} />
+      </div>
+
+      <div class="chart-card">
+        <h2>By Decision</h2>
+        <CompositionBar data={decisionData} total={stats.total_domains} />
+      </div>
+    </div>
+
+    <section class="time-series-section" class:dimmed={scanning || analyzing}>
+      <TimeSeriesWidget
+        period={timeseriesPeriod}
+        title="Requests by Category"
+        emptyMessage="No request history yet."
+      />
+    </section>
+
+    {#if stats.top_devices?.length > 0}
+      <div class="devices-card" class:dimmed={scanning || analyzing}>
+        <h2>Top Devices</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Device</th>
+              <th>Queries</th>
+              <th>Unique Domains</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each stats.top_devices as device}
+              <tr>
+                <td>{device.device_name}</td>
+                <td>{device.query_count}</td>
+                <td>{device.unique_domains}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    {/if}
+  {/if}
+</div>
+
+<style>
+  .page {
+    padding: 1.5rem;
+  }
+  
+  h1 {
+    margin-bottom: 1.5rem;
+    font-size: 1.5rem;
+    font-weight: 600;
+  }
+  
+  .loading {
+    padding: 2rem;
+    text-align: center;
+    color: var(--color-muted);
+  }
+  
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1.5rem;
+  }
+  
+  .header h1 {
+    margin: 0;
+    font-size: 1.5rem;
+    font-weight: 600;
+  }
+  
+  .actions {
+    display: flex;
+    gap: 0.5rem;
+  }
+  
+  .btn-primary, .btn-secondary {
+    padding: 0.75rem 1.5rem;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: 500;
+    font-size: 0.9rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    transition: background 150ms ease, opacity 150ms ease;
+  }
+  
+  .btn-primary {
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+  }
+
+  .btn-primary:hover {
+    background: var(--color-primary-strong);
+  }
+
+  .btn-secondary {
+    background: var(--color-info);
+    color: var(--color-on-info);
+  }
+
+  .btn-secondary:hover {
+    background: var(--color-info-border);
+  }
+  
+  .btn-primary:disabled, .btn-secondary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* Spin animation for loading icons */
+  :global(.spin) {
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
+  /* Dim dashboard content during operations without hiding it */
+  .dimmed {
+    opacity: 0.55;
+    pointer-events: none;
+    transition: opacity 200ms ease;
+  }
+  
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+    transition: opacity 200ms ease;
+  }
+  
+  .charts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+    transition: opacity 200ms ease;
+  }
+  
+  .chart-card, .devices-card {
+    background: var(--color-surface);
+    padding: 1.25rem;
+    border-radius: 8px;
+    border: 1px solid var(--color-border);
+    transition: opacity 200ms ease;
+  }
+
+  .time-series-section {
+    margin-bottom: 1.5rem;
+  }
+
+  h2 {
+    font-size: 1rem;
+    font-weight: 600;
+    margin-bottom: 1rem;
+    color: var(--color-fg);
+  }
+  
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  
+  th, td {
+    padding: 0.75rem;
+    text-align: left;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  th {
+    font-weight: 500;
+    color: var(--color-muted);
+    font-size: 0.875rem;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :global(.spin) {
+      animation: none;
+    }
+  }
+</style>
