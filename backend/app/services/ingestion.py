@@ -115,7 +115,7 @@ class DomainIngestionService:
         """Close the adapter."""
         await self.adapter.close()
 
-    async def analyze_pending_domains(self, db: AsyncSession, batch_size: int = 10) -> int:
+    async def analyze_pending_domains(self, db: AsyncSession, batch_size: int = 3) -> int:
         """Analyze all unclassified domains using LLM in batches."""
         import asyncio
         import json
@@ -195,4 +195,8 @@ class DomainIngestionService:
                 await asyncio.sleep(delay_seconds)
 
         logger.info(f"Analysis complete. Analyzed {analyzed_count} domains")
+        if analyzed_count > 0:
+            from app.services.auto_decision import get_auto_decision_service
+            auto_count = await get_auto_decision_service().apply_auto_decisions(db)
+            logger.info(f"Auto-decisions applied to {auto_count} domains")
         return analyzed_count

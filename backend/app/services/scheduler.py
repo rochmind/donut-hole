@@ -178,7 +178,7 @@ class SchedulerService:
         self.scheduler.add_job(
             self.ingest_device_queries_job,
             "interval",
-            minutes=10,
+            minutes=60,
             id="device_queries_ingestion",
             name="Device Queries Ingestion",
         )

@@ -69,7 +69,7 @@ class LLMRouter:
         self,
         domains: list[str],
         context: Optional[dict] = None,
-        timeout: int = 120,
+        timeout: int = 600,
         domain_ids: Optional[list[str]] = None,
     ) -> list[ClassificationResult]:
         """Classify multiple domains in a single LLM call using the provider chain.

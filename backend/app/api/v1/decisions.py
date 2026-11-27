@@ -158,3 +158,73 @@ async def delete_decision(
 
     await db.delete(decision)
     await db.commit()
+
+
+# ============================================================================
+# Auto-Decision Rules Endpoints
+# ============================================================================
+from pydantic import BaseModel, Field
+from app.models.auto_decision_rule import AutoDecisionRule
+from app.services.auto_decision import get_auto_decision_service
+
+
+class AutoRuleUpdate(BaseModel):
+    min_confidence: int = Field(..., ge=0, le=100)
+    action: str = Field(..., pattern="^(block|approve)$")
+    is_active: bool = True
+
+
+@router.get("/rules")
+async def list_auto_decision_rules(
+    db: AsyncSession = Depends(get_db),
+    user: str = Depends(get_current_user),
+):
+    """List all auto-decision rules."""
+    result = await db.execute(select(AutoDecisionRule).order_by(AutoDecisionRule.category))
+    rules = result.scalars().all()
+    return [
+        {
+            "category": r.category,
+            "min_confidence": r.min_confidence,
+            "action": r.action,
+            "is_active": r.is_active,
+        }
+        for r in rules
+    ]
+
+
+@router.put("/rules/{category}")
+async def update_auto_decision_rule(
+    category: str,
+    payload: AutoRuleUpdate,
+    db: AsyncSession = Depends(get_db),
+    user: str = Depends(get_current_user),
+):
+    """Update an auto-decision rule by category."""
+    result = await db.execute(
+        select(AutoDecisionRule).where(AutoDecisionRule.category == category)
+    )
+    rule = result.scalar_one_or_none()
+    if not rule:
+        raise HTTPException(status_code=404, detail="Rule not found")
+
+    rule.min_confidence = payload.min_confidence
+    rule.action = payload.action
+    rule.is_active = payload.is_active
+    await db.commit()
+    return {
+        "category": rule.category,
+        "min_confidence": rule.min_confidence,
+        "action": rule.action,
+        "is_active": rule.is_active,
+    }
+
+
+@router.post("/rules/apply")
+async def apply_auto_decision_rules_now(
+    db: AsyncSession = Depends(get_db),
+    user: str = Depends(get_current_user),
+):
+    """Apply active auto-decision rules to pending classified domains now."""
+    count = await get_auto_decision_service().apply_auto_decisions(db)
+    return {"applied": count}

@@ -23,7 +23,7 @@ class OllamaProvider(LLMProvider):
         """Initialize Ollama provider."""
         self.base_url = base_url or settings.ollama_base_url
         self.model = model or settings.llm_models.get("ollama", "llama2")
-        self.client = httpx.AsyncClient(base_url=self.base_url, timeout=120.0)
+        self.client = httpx.AsyncClient(base_url=self.base_url, timeout=600.0)
 
     def is_available(self) -> bool:
         """Check if Ollama is available."""
@@ -210,7 +210,7 @@ class OllamaProvider(LLMProvider):
             raise ProviderError(f"Ollama classification failed: {e}")
 
     async def classify_batch(
-        self, domains: list[str], context: Optional[dict] = None, timeout: int = 120
+        self, domains: list[str], context: Optional[dict] = None, timeout: int = 600
     ) -> list[ClassificationResult]:
         """Classify multiple domains in a single LLM call.
 
@@ -230,8 +230,13 @@ class OllamaProvider(LLMProvider):
                 json={
                     "model": self.model,
                     "prompt": prompt,
-                    "temperature": 0.3,
-                    "max_tokens": 1000,
+                    "stream": False,
+                    "options": {
+                        "temperature": 0.1,
+                        "num_ctx": 1024,
+                        "num_predict": 300,
+                        "num_thread": 4,
+                    },
                 },
                 timeout=timeout,
             )

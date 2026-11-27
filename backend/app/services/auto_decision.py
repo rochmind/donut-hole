@@ -53,7 +53,7 @@ class AutoDecisionService:
                     # Create auto-decision
                     decision = Decision(
                         domain_id=classification.domain_id,
-                        action=rule.action,
+                        action="allow" if rule.action == "approve" else rule.action,
                     )
                     db.add(decision)
                     decisions_made += 1

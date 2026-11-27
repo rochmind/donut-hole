@@ -9,6 +9,37 @@
   import Loader2 from 'lucide-svelte/icons/loader-2';
 
   let stats: any = $state(null);
+  let autoRules: Array<{ category: string; min_confidence: number; action: string; is_active: boolean }> = $state([]);
+  let applyingRules = $state(false);
+
+  async function fetchAutoRules() {
+    const token = api.getToken();
+    const res = await fetch("/api/v1/decisions/rules", {
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    });
+    if (res.ok) autoRules = await res.json();
+  }
+
+  async function handleRunRules() {
+    try {
+      applyingRules = true;
+      const token = api.getToken();
+      const res = await fetch("/api/v1/decisions/rules/apply", {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
+      if (res.ok) {
+        const data = await res.json();
+        stats = await api.getStats();
+        await fetchAutoRules();
+        show(`Auto-decisions applied to ${data.applied} domains.`, "success");
+      }
+    } catch (e) {
+      show("Failed to run auto-decision rules.", "error");
+    } finally {
+      applyingRules = false;
+    }
+  }
   let loading = $state(true);
   let scanning = $state(false);
   let analyzing = $state(false);
@@ -182,6 +213,32 @@
         <h2>By Decision</h2>
         <CompositionBar data={decisionData} total={stats.total_domains} />
       </div>
+    </div>
+
+    <div class="chart-card auto-rules-card" class:dimmed={scanning || analyzing}>
+      <div class="auto-rules-header">
+        <h2>Auto-Decision Rules</h2>
+        <div class="auto-rules-actions">
+          <a href="/settings" class="rules-link">Configure &rarr;</a>
+          <button class="btn-secondary btn-sm" onclick={handleRunRules} disabled={applyingRules}>
+            {applyingRules ? "Running..." : "Run Rules Now"}
+          </button>
+        </div>
+      </div>
+      {#if autoRules.length === 0}
+        <p class="muted-text">No auto-decision rules configured.</p>
+      {:else}
+        <div class="rules-pills">
+          {#each autoRules as rule}
+            <div class="rule-pill" class:inactive={!rule.is_active}>
+              <span class="rule-cat">{rule.category}</span>
+              <span class="rule-badge" class:block={rule.action === "block"} class:allow={rule.action === "approve"}>
+                {rule.action === "block" ? "Block" : "Allow"} &ge; {rule.min_confidence}%
+              </span>
+            </div>
+          {/each}
+        </div>
+      {/if}
     </div>
 
     <section class="time-series-section" class:dimmed={scanning || analyzing}>
@@ -361,5 +418,80 @@
     :global(.spin) {
       animation: none;
     }
+  }
+  .auto-rules-card {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    padding: 1.25rem;
+    margin-bottom: 1.5rem;
+  }
+  .auto-rules-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.85rem;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .auto-rules-header h2 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+  .auto-rules-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .rules-link {
+    font-size: 0.85rem;
+    color: var(--color-primary);
+    text-decoration: none;
+    font-weight: 500;
+  }
+  .btn-sm {
+    padding: 0.4rem 0.85rem;
+    font-size: 0.82rem;
+  }
+  .rules-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+  }
+  .rule-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.4rem 0.75rem;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    background: var(--color-surface-muted);
+    font-size: 0.85rem;
+  }
+  .rule-pill.inactive {
+    opacity: 0.45;
+  }
+  .rule-cat {
+    font-weight: 600;
+  }
+  .rule-badge {
+    padding: 0.15rem 0.45rem;
+    border-radius: 4px;
+    font-size: 0.78rem;
+    font-weight: 600;
+  }
+  .rule-badge.block {
+    background: rgba(239, 68, 68, 0.15);
+    color: #ef4444;
+  }
+  .rule-badge.allow {
+    background: rgba(34, 197, 94, 0.15);
+    color: #22c55e;
+  }
+  .muted-text {
+    font-size: 0.875rem;
+    color: var(--color-muted);
+    margin: 0;
   }
 </style>
