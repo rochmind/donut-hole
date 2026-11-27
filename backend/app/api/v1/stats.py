@@ -358,3 +358,55 @@ async def _generate_timeseries(period: str, category: Optional[str], db: AsyncSe
     ]
 
     return _build_timeseries_payload(items, period, now)
+
+
+@router.get("/decision-sources", response_model=dict)
+async def get_decision_sources(
+    db: AsyncSession = Depends(get_db),
+    user: str = Depends(get_current_user),
+):
+    """Return counts of Auto-AI vs Manual decisions."""
+    from sqlalchemy import and_, case, or_
+    from app.models.auto_decision_rule import AutoDecisionRule
+
+    is_auto = and_(
+        AutoDecisionRule.id.isnot(None),
+        Classification.confidence >= AutoDecisionRule.min_confidence,
+        or_(
+            and_(Decision.action == "block", AutoDecisionRule.action == "block"),
+            and_(Decision.action.in_(["allow", "approve"]), AutoDecisionRule.action == "approve"),
+        ),
+    )
+
+    stmt = (
+        select(
+            Decision.action,
+            case((is_auto, "auto"), else_="manual").label("source"),
+            func.count(func.distinct(Decision.domain_id)).label("cnt"),
+        )
+        .select_from(Decision)
+        .outerjoin(Classification, Classification.domain_id == Decision.domain_id)
+        .outerjoin(
+            AutoDecisionRule,
+            and_(
+                AutoDecisionRule.category == Classification.category,
+                AutoDecisionRule.is_active == True,
+            ),
+        )
+        .group_by(Decision.action, "source")
+    )
+
+    res = await db.execute(stmt)
+    counts = {
+        "auto_allow": 0,
+        "auto_block": 0,
+        "manual_allow": 0,
+        "manual_block": 0,
+    }
+    for action, source, cnt in res:
+        act = "allow" if action in ("allow", "approve") else "block"
+        counts[f"{source}_{act}"] += int(cnt or 0)
+
+    counts["auto_total"] = counts["auto_allow"] + counts["auto_block"]
+    counts["manual_total"] = counts["manual_allow"] + counts["manual_block"]
+    return counts

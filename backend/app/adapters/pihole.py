@@ -70,7 +70,7 @@ class PiHoleSession:
 class PiHoleAPIAdapter(PiHoleAdapterProtocol):
     """Pi-hole API v6 adapter with session-based authentication."""
 
-    _shared_session: Optional[PiHoleSession] = None
+    _shared_sessions: dict[str, PiHoleSession] = {}
 
     def __init__(
         self,
@@ -95,7 +95,7 @@ class PiHoleAPIAdapter(PiHoleAdapterProtocol):
         logger.info(f"PiHoleAPIAdapter initialized with base_url={self.base_url}")
         logger.info(f"Pi-hole password present: {bool(self.password)}")
 
-        self._session: Optional[PiHoleSession] = PiHoleAPIAdapter._shared_session
+        self._session: Optional[PiHoleSession] = PiHoleAPIAdapter._shared_sessions.get(self.base_url)
         self._client: Optional[httpx.AsyncClient] = None
 
     async def _get_client(self) -> httpx.AsyncClient:
@@ -118,8 +118,9 @@ class PiHoleAPIAdapter(PiHoleAdapterProtocol):
             raise PiHoleAuthError("Pi-hole password is empty. Set PIHOLE_PASSWORD in environment.")
 
         client = await self._get_client()
-        if PiHoleAPIAdapter._shared_session and not PiHoleAPIAdapter._shared_session.is_expired(self.session_buffer_seconds):
-            self._session = PiHoleAPIAdapter._shared_session
+        cached = PiHoleAPIAdapter._shared_sessions.get(self.base_url)
+        if cached and not cached.is_expired(self.session_buffer_seconds):
+            self._session = cached
             return self._session
         logger.info("Pi-hole: Authenticating...")
 

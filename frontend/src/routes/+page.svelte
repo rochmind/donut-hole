@@ -11,13 +11,20 @@
   let stats: any = $state(null);
   let autoRules: Array<{ category: string; min_confidence: number; action: string; is_active: boolean }> = $state([]);
   let applyingRules = $state(false);
+  let decisionSources = $state<{ auto_total: number; auto_allow: number; auto_block: number; manual_total: number; manual_allow: number; manual_block: number } | null>(null);
 
   async function fetchAutoRules() {
     const token = api.getToken();
     const res = await fetch("/api/v1/decisions/rules", {
+      credentials: "include",
       headers: token ? { Authorization: `Bearer ${token}` } : {}
     });
-    if (res.ok) autoRules = await res.json();
+    if (res.ok) {
+      const list = await res.json();
+      if (Array.isArray(list)) autoRules = list;
+    }
+    const srcRes = await fetch("/api/v1/stats/decision-sources", { credentials: "include", headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    if (srcRes.ok) decisionSources = await srcRes.json();
   }
 
   async function handleRunRules() {
@@ -26,13 +33,19 @@
       const token = api.getToken();
       const res = await fetch("/api/v1/decisions/rules/apply", {
         method: "POST",
+        credentials: "include",
         headers: token ? { Authorization: `Bearer ${token}` } : {}
       });
       if (res.ok) {
         const data = await res.json();
-        stats = await api.getStats();
+        try {
+          const freshStats = await api.getStats();
+          if (freshStats) stats = freshStats;
+        } catch (_) {}
         await fetchAutoRules();
         show(`Auto-decisions applied to ${data.applied} domains.`, "success");
+      } else {
+        show(`Failed to run rules (${res.status}).`, "error");
       }
     } catch (e) {
       show("Failed to run auto-decision rules.", "error");
@@ -113,6 +126,7 @@
     (async () => {
       try {
         stats = await api.getStats();
+        await fetchAutoRules();
       } catch (e) {
         console.error('Failed to load stats:', e);
       } finally {
@@ -237,6 +251,12 @@
               </span>
             </div>
           {/each}
+        </div>
+      {/if}
+      {#if decisionSources}
+        <div class="source-summary">
+          <div class="source-item"><span class="source-dot auto"></span><strong>Auto-AI:</strong> {decisionSources.auto_total} total ({decisionSources.auto_allow} allow, {decisionSources.auto_block} block)</div>
+          <div class="source-item"><span class="source-dot manual"></span><strong>Manual:</strong> {decisionSources.manual_total} total ({decisionSources.manual_allow} allow, {decisionSources.manual_block} block)</div>
         </div>
       {/if}
     </div>
@@ -494,4 +514,9 @@
     color: var(--color-muted);
     margin: 0;
   }
+  .source-summary { display: flex; flex-wrap: wrap; gap: 1.25rem; margin-top: 0.9rem; padding-top: 0.75rem; border-top: 1px solid var(--color-border); font-size: 0.85rem; }
+  .source-item { display: inline-flex; align-items: center; gap: 0.45rem; }
+  .source-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .source-dot.auto { background: #818cf8; }
+  .source-dot.manual { background: #f59e0b; }
 </style>

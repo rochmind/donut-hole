@@ -25,19 +25,39 @@ class DomainIngestionService:
 
     def __init__(self, adapter: Optional[PiHoleAPIAdapter] = None):
         """Initialize the ingestion service."""
-        self.adapter = adapter or PiHoleAPIAdapter()
+        self._custom_adapter = adapter
+
+    def _get_adapters(self) -> list[PiHoleAPIAdapter]:
+        from app.config import settings
+        if self._custom_adapter is not None:
+            return [self._custom_adapter]
+        adapters = [PiHoleAPIAdapter(base_url=settings.pihole_url, password=settings.pihole_password)]
+        if settings.pihole_url_2:
+            adapters.append(
+                PiHoleAPIAdapter(
+                    base_url=settings.pihole_url_2,
+                    password=settings.pihole_password_2 or settings.pihole_password,
+                )
+            )
+        return adapters
+
+    @property
+    def adapter(self) -> PiHoleAPIAdapter:
+        return self._get_adapters()[0]
 
     async def ingest_domains(
         self,
         db: AsyncSession,
         from_time: Optional[datetime] = None,
     ) -> dict:
-        """Ingest domains from Pi-hole into the database."""
-        logger.info("Starting domain ingestion from Pi-hole")
-
-        logger.info("Fetching domains from Pi-hole query log", extra={"from_time": str(from_time)})
-        pihole_domains = await self.adapter.get_all_domains(from_time=from_time)
-        logger.info("Pi-hole returned domains for ingestion", extra={"count": len(pihole_domains)})
+        """Ingest domains from all configured Pi-holes into the database."""
+        logger.info("Starting domain ingestion from Pi-hole(s)")
+        pihole_domains = []
+        for idx, adp in enumerate(self._get_adapters(), start=1):
+            logger.info(f"Fetching domains from Pi-hole #{idx} ({adp.base_url})", extra={"from_time": str(from_time)})
+            items = await adp.get_all_domains(from_time=from_time)
+            logger.info(f"Pi-hole #{idx} returned {len(items)} domains")
+            pihole_domains.extend(items)
 
         ingested_count = 0
 
@@ -71,43 +91,42 @@ class DomainIngestionService:
         """Ingest device query data from Pi-hole."""
         from app.models.device_queries import DeviceQueries
 
-        devices = await self.adapter.get_devices()
         ingested_count = 0
+        for idx, adp in enumerate(self._get_adapters(), start=1):
+            devices = await adp.get_devices()
+            for device in devices:
+                device_domains = await adp.get_device_domains(device)
 
-        for device in devices:
-            device_domains = await self.adapter.get_device_domains(device)
+                for device_info in device_domains:
+                    # Find the domain in our database
+                    result = await db.execute(select(Domain).where(Domain.name == device_info.domain))
+                    domain = result.scalar_one_or_none()
 
-            for device_info in device_domains:
-                # Find the domain in our database
-                result = await db.execute(select(Domain).where(Domain.name == device_info.domain))
-                domain = result.scalar_one_or_none()
+                    if not domain:
+                        continue
 
-                if not domain:
-                    continue
-
-                # Check if device query already exists
-                result = await db.execute(
-                    select(DeviceQueries).where(
-                        DeviceQueries.domain_id == domain.id,
-                        DeviceQueries.device_name == device_info.device_name,
+                    # Check if device query already exists
+                    result = await db.execute(
+                        select(DeviceQueries).where(
+                            DeviceQueries.domain_id == domain.id,
+                            DeviceQueries.device_name == device_info.device_name,
+                        )
                     )
-                )
-                existing = result.scalar_one_or_none()
+                    existing = result.scalar_one_or_none()
 
-                if existing:
-                    existing.query_count = existing.query_count + device_info.query_count
-                    existing.last_seen = device_info.last_seen
-                else:
-                    device_query = DeviceQueries(
-                        domain_id=domain.id,
-                        device_name=device_info.device_name,
-                        query_count=device_info.query_count,
-                        first_seen=device_info.first_seen,
-                        last_seen=device_info.last_seen,
-                    )
-                    db.add(device_query)
-                    ingested_count += 1
-
+                    if existing:
+                        existing.query_count = existing.query_count + device_info.query_count
+                        existing.last_seen = device_info.last_seen
+                    else:
+                        device_query = DeviceQueries(
+                            domain_id=domain.id,
+                            device_name=device_info.device_name,
+                            query_count=device_info.query_count,
+                            first_seen=device_info.first_seen,
+                            last_seen=device_info.last_seen,
+                        )
+                        db.add(device_query)
+                        ingested_count += 1
         await db.commit()
         return ingested_count
 

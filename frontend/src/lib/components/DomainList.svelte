@@ -676,4 +676,37 @@
       animation: none !important;
     }
   }
+
+  .auto-filter-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.65rem;
+  }
+
+  .auto-filter-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.35rem 0.7rem;
+    border-radius: 6px;
+    border: 1px solid var(--color-border-strong);
+    background: var(--color-surface);
+    color: var(--color-fg);
+    font-size: 0.85rem;
+    font-weight: 500;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .auto-filter-toggle input {
+    width: auto;
+    margin: 0;
+  }
+
+  .auto-filter-count {
+    font-size: 0.82rem;
+    color: var(--color-muted, #888);
+  }
+  .row-hidden { display: none; }
 </style>

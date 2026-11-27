@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     # Pi-hole
     pihole_url: str = Field(default="http://pihole:80")
     pihole_password: Optional[str] = Field(default=None, description="Pi-hole web or app password")
+    pihole_url_2: Optional[str] = Field(default=None, description="Optional second Pi-hole URL")
+    pihole_password_2: Optional[str] = Field(default=None, description="Optional second Pi-hole password")
     pihole_poll_interval: int = Field(default=300)  # 5 minutes
 
     # JWT Authentication - pydantic-settings with case_sensitive=False
