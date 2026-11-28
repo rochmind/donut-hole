@@ -678,4 +678,87 @@
   }
 
   .category-local { background: rgba(20, 184, 166, 0.15); color: #14b8a6; }
+
+  @media (max-width: 768px) {
+    .domain-list {
+      overflow-x: visible;
+    }
+    .ui-table, .ui-table tbody, .ui-table tr, .ui-table td {
+      display: block;
+      width: 100%;
+      box-sizing: border-box;
+    }
+    .ui-table thead {
+      display: none;
+    }
+    .ui-table tbody {
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+    }
+    .ui-table tbody tr {
+      position: relative;
+      padding: 0.75rem 0.85rem;
+      padding-left: 2.35rem;
+      border: 1px solid var(--color-border);
+      border-radius: 8px;
+      background: var(--color-surface);
+    }
+    .ui-table tbody tr.group-row {
+      padding-left: 0.85rem;
+    }
+    .ui-table td {
+      padding: 0.2rem 0;
+      border: none;
+    }
+    .ui-table td.checkbox {
+      position: absolute;
+      top: 0.85rem;
+      left: 0.75rem;
+      width: auto;
+      padding: 0;
+    }
+    .ui-table td.domain-name {
+      padding-right: 5.5rem;
+      word-break: break-all;
+    }
+    .ui-table td.domain-name .link {
+      text-align: left;
+      font-weight: 600;
+      font-size: 0.92rem;
+      word-break: break-all;
+    }
+    .ai-reasoning {
+      max-width: 100%;
+      font-size: 0.8rem;
+      margin-top: 0.3rem;
+    }
+    .ui-table td:nth-child(3),
+    .ui-table td:nth-child(4),
+    .ui-table td:nth-child(5),
+    .ui-table td.first-seen {
+      display: inline-flex;
+      align-items: center;
+      width: auto;
+      margin-right: 0.5rem;
+      margin-top: 0.35rem;
+      vertical-align: middle;
+    }
+    .ui-table td.first-seen {
+      font-size: 0.75rem;
+      color: var(--color-muted);
+    }
+    .ui-table td.col-actions {
+      position: absolute;
+      top: 0.7rem;
+      right: 0.75rem;
+      width: auto;
+      padding: 0;
+    }
+    .action-toggle {
+      padding: 0.35rem 0.65rem;
+      font-size: 0.78rem;
+      min-height: 32px;
+    }
+  }
 </style>

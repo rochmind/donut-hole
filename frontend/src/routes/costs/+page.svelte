@@ -116,18 +116,18 @@
     <p class="subtitle">Track LLM usage and costs across providers</p>
   </header>
 
-  {#if summary}
+  {#if true}
     <div class="summary-cards">
       <div class="summary-card">
-        <div class="card-value">${summary.total_cost?.toFixed(2) || '0.00'}</div>
+        <div class="card-value">${(summary?.total_cost ?? 0).toFixed(2)}</div>
         <div class="card-label">Total Cost</div>
       </div>
       <div class="summary-card">
-        <div class="card-value">{formatTokens(summary.total_tokens || 0)}</div>
+        <div class="card-value">{formatTokens(summary?.total_tokens ?? 0)}</div>
         <div class="card-label">Total Tokens</div>
       </div>
       <div class="summary-card">
-        <div class="card-value">{summary.total_requests || 0}</div>
+        <div class="card-value">{summary?.total_requests ?? 0}</div>
         <div class="card-label">Total Requests</div>
       </div>
     </div>
@@ -145,7 +145,7 @@
             </tr>
           </thead>
           <tbody>
-            {#each summary.by_provider || [] as p}
+            {#each summary?.by_provider || [] as p}
               <tr>
                 <td class="provider-name">{p.provider}</td>
                 <td>{p.count}</td>
@@ -172,7 +172,7 @@
             </tr>
           </thead>
           <tbody>
-            {#each summary.by_model || [] as m}
+            {#each summary?.by_model || [] as m}
               <tr>
                 <td class="model-name">{m.model}</td>
                 <td>
@@ -569,5 +569,99 @@
   
   .pagination button:hover:not(:disabled) {
     background: var(--color-surface-muted);
+  }
+
+  @media (max-width: 768px) {
+    .header, .section-header, .controls, .actions {
+      flex-direction: column !important;
+      align-items: stretch !important;
+      gap: 0.75rem !important;
+    }
+    button, select, input {
+      max-width: 100% !important;
+    }
+  }
+
+  @media (max-width: 768px) {
+    .costs-page {
+      width: 100% !important;
+      max-width: 100% !important;
+      min-width: 0 !important;
+      box-sizing: border-box !important;
+      padding: 1rem !important;
+      padding-bottom: 5.5rem !important;
+    }
+    .page-header {
+      margin-bottom: 1rem !important;
+    }
+    .page-header h1 {
+      font-size: 1.4rem !important;
+    }
+    .subtitle {
+      font-size: 0.85rem !important;
+    }
+    .summary-cards {
+      display: flex !important;
+      flex-direction: column !important;
+      gap: 0.6rem !important;
+      margin-bottom: 1.25rem !important;
+      width: 100% !important;
+    }
+    .summary-card {
+      display: flex !important;
+      flex-direction: row-reverse !important;
+      justify-content: space-between !important;
+      align-items: center !important;
+      text-align: left !important;
+      padding: 0.85rem 1rem !important;
+      width: 100% !important;
+      box-sizing: border-box !important;
+    }
+    .card-value {
+      font-size: 1.35rem !important;
+      line-height: 1.2 !important;
+    }
+    .card-label {
+      font-size: 0.9rem !important;
+      font-weight: 500 !important;
+      margin-top: 0 !important;
+    }
+    .cost-history {
+      padding: 1rem !important;
+    }
+    .section-header {
+      flex-direction: column !important;
+      align-items: stretch !important;
+      gap: 0.75rem !important;
+    }
+    .history-filters {
+      display: grid !important;
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+      gap: 0.6rem !important;
+      width: 100%;
+    }
+    .history-filters label {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      font-size: 0.8rem;
+      min-width: 0;
+    }
+    .history-filters input[type="date"] {
+      width: 100% !important;
+      min-width: 0 !important;
+      padding: 0.5rem 0.4rem !important;
+      font-size: 0.85rem !important;
+    }
+    .filters {
+      display: grid !important;
+      grid-template-columns: 1fr !important;
+      gap: 0.6rem !important;
+    }
+    .provider-table, .model-table, .history-table, .usage-table {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
   }
 </style>

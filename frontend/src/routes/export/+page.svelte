@@ -332,4 +332,15 @@
     color: var(--color-muted);
     font-size: 0.875rem;
   }
+
+  @media (max-width: 768px) {
+    .header, .section-header, .controls, .actions {
+      flex-direction: column !important;
+      align-items: stretch !important;
+      gap: 0.75rem !important;
+    }
+    button, select, input {
+      max-width: 100% !important;
+    }
+  }
 </style>

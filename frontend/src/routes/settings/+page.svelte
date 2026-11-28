@@ -167,4 +167,71 @@
   .conf-group { display: flex; align-items: center; gap: 0.4rem; font-size: 0.875rem; }
   .conf-input { width: 72px; }
   .btn { padding: 0.45rem 0.85rem; border-radius: 6px; border: 1px solid var(--color-border-strong); background: var(--color-surface-muted); color: var(--color-fg); font-size: 0.875rem; cursor: pointer; }
+
+  @media (max-width: 768px) {
+    .section {
+      padding: 1rem;
+    }
+    .section-header {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .section-header .btn {
+      width: 100%;
+      text-align: center;
+    }
+    .rule-row {
+      justify-content: space-between;
+      gap: 0.6rem;
+    }
+    .toggle {
+      min-width: 100%;
+    }
+    input {
+      max-width: 100%;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .page {
+      padding: 0.9rem !important;
+      padding-bottom: 5.5rem !important;
+    }
+    .section {
+      padding: 0.9rem !important;
+    }
+    .rule-row {
+      display: grid !important;
+      grid-template-columns: 1fr 1fr !important;
+      gap: 0.55rem !important;
+      padding: 0.7rem !important;
+    }
+    .rule-row .toggle {
+      grid-column: span 2;
+      min-height: 36px;
+      font-size: 0.95rem;
+    }
+    .rule-row select {
+      width: 100% !important;
+      min-height: 42px;
+      font-size: 0.9rem;
+    }
+    .rule-row .conf-group {
+      justify-content: flex-end;
+      width: 100%;
+    }
+    .rule-row .conf-input {
+      width: 78px !important;
+      min-height: 42px;
+      text-align: center;
+    }
+    .btn {
+      min-height: 44px;
+      font-size: 0.9rem;
+    }
+    input {
+      min-height: 44px;
+      font-size: 0.95rem;
+    }
+  }
 </style>

@@ -120,4 +120,29 @@
     transform: translateY(0);
     box-shadow: 0 0 0 3px var(--color-primary, #3b82f6);
   }
+
+  @media (max-width: 768px) {
+    :global(html), :global(body), :global(.app), :global(.main) {
+      overflow-x: hidden;
+      max-width: 100vw;
+    }
+    :global(.page), :global(.costs-page), :global(.export-page) {
+      padding: 1rem !important;
+      padding-bottom: 5.5rem !important;
+      max-width: 100vw;
+      overflow-x: hidden;
+    }
+    :global(.page table), :global(.costs-page table), :global(.export-page table) {
+      display: block;
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    :global(.page input:not([type="checkbox"]):not([type="radio"])), :global(.costs-page input), :global(.export-page input),
+    :global(.page select),
+    :global(.page textarea) {
+      max-width: 100% !important;
+      box-sizing: border-box;
+    }
+  }
 </style>
