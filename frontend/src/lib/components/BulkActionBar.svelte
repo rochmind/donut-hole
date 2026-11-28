@@ -66,18 +66,19 @@
   }
 
   async function confirmAction() {
-    if (!pendingAction) return;
+    const action = pendingAction;
+    if (!action) return;
     progressState = { total: selectedCount, processed: 0, success: 0, failure: 0 };
     if (progressClearTimer && typeof window !== 'undefined') {
       clearTimeout(progressClearTimer);
       progressClearTimer = null;
     }
     try {
-      const result = await onAction?.(pendingAction, updateProgress);
+      const result = await onAction?.(action, updateProgress);
       if (result) {
         const failureNote = result.failure ? ' Failed entries remain selected for retry.' : '';
         const summaryMessage = result.message ??
-          `Bulk ${pendingAction} completed: ${result.success} succeeded, ${result.failure} failed.`;
+          `Bulk ${action} completed: ${result.success} succeeded, ${result.failure} failed.`;
         show(summaryMessage + failureNote, result.failure ? 'error' : 'success');
       }
     } finally {
