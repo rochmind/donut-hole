@@ -548,10 +548,7 @@
   }
 
   .pill-row-scroll {
-    max-width: 36rem;
-    overflow-x: auto;
-    flex-wrap: nowrap;
-    scrollbar-width: thin;
+    flex-wrap: wrap;
   }
 
   .pill {

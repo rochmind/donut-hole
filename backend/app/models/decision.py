@@ -5,7 +5,7 @@ from typing import Optional
 
 from sqlalchemy import DateTime, ForeignKey, String, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from app.models.base import Base, UUIDMixin
 
@@ -14,6 +14,17 @@ class Decision(Base, UUIDMixin):
     """User decision for a domain (block/approve/skip)."""
 
     __tablename__ = "decisions"
+
+    @validates("action")
+    def _normalize_action(self, key, value):
+        if isinstance(value, str):
+            v = value.lower()
+            if v in ("approve", "whitelist"):
+                return "allow"
+            if v == "skip":
+                return "unknown"
+            return v
+        return value
 
     # Fields
     domain_id: Mapped[uuid.UUID] = mapped_column(

@@ -25,6 +25,7 @@ ALLOWED_CATEGORIES = {
     "Phishing",
     "Ambiguous",
     "Legitimate",
+    "Local",
 }
 
 CATEGORY_ALIASES = {
@@ -46,6 +47,9 @@ CATEGORY_ALIASES = {
     "ambiguous": "Ambiguous",
     "legitimate": "Legitimate",
     "benign": "Legitimate",
+    "local": "Local",
+    "internal": "Local",
+    "arpa": "Local",
 }
 
 

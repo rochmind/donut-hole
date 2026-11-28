@@ -159,6 +159,31 @@ class DomainIngestionService:
             return 0
 
         analyzed_count = 0
+
+        # Fast-path RFC-reserved .arpa reverse-DNS and single-label local LAN hostnames
+        remaining_domains = []
+        for domain in unclassified_domains:
+            name_lower = domain.name.lower().rstrip(".")
+            if name_lower.endswith(".arpa") or "." not in name_lower:
+                db.add(
+                    Classification(
+                        domain_id=domain.id,
+                        category="Local",
+                        confidence=100,
+                        reasoning="Local network reverse DNS (.arpa) or internal LAN hostname.",
+                        llm_provider="rule",
+                        llm_model="local-network-rule",
+                    )
+                )
+                analyzed_count += 1
+            else:
+                remaining_domains.append(domain)
+
+        if analyzed_count > 0:
+            await db.commit()
+            logger.info(f"Fast-classified {analyzed_count} local/.arpa domains as Local (100%)")
+
+        unclassified_domains = remaining_domains
         llm_router = get_llm_router()
 
         # Get configurable delay from settings
