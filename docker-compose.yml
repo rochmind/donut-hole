@@ -20,6 +20,7 @@ services:
       - donuthole-network
 
   pgadmin:
+    profiles: ["tools"]
     image: dpage/pgadmin4:latest
     container_name: donut-hole-pgadmin
     environment:
@@ -51,6 +52,7 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      BACKEND_VERSION: ${BACKEND_VERSION:-1.0.1}
       EXPORT_PATH: /app/exports
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-change_me}
@@ -79,6 +81,7 @@ services:
     environment:
       # Frontend server routes proxy to backend over Docker network
       BACKEND_URL: http://backend:8343
+      PUBLIC_FRONTEND_VERSION: ${FRONTEND_VERSION:-1.0.1}
     ports:
       - "${FRONTEND_PORT:-5174}:5173"
     depends_on:
