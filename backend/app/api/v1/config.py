@@ -94,3 +94,58 @@ async def update_pihole_settings(
         "pihole_url_2": settings.pihole_url_2 or "",
         "pihole_has_password_2": bool(settings.pihole_password_2),
     }
+
+
+class OllamaConfigUpdate(BaseModel):
+    ollama_base_url: str
+    ollama_model: str
+    embedding_model: str
+
+
+@router.put("/ollama")
+async def update_ollama_settings(
+    payload: OllamaConfigUpdate,
+    user: str = Depends(get_current_user),
+):
+    """Update Ollama URL, classification model, and embedding model in memory and .env."""
+    import json
+
+    base_clean = payload.ollama_base_url.strip()
+    model_clean = payload.ollama_model.strip()
+    embed_clean = payload.embedding_model.strip()
+
+    object.__setattr__(settings, "ollama_base_url", base_clean)
+    object.__setattr__(settings, "embedding_model", embed_clean)
+
+    raw = getattr(settings, "llm_models", None)
+    models_dict = dict(raw) if isinstance(raw, dict) else {}
+    if isinstance(raw, str):
+        try:
+            models_dict = json.loads(raw)
+        except Exception:
+            models_dict = {}
+    models_dict["ollama"] = model_clean
+
+    try:
+        if isinstance(raw, dict):
+            settings.llm_models = models_dict
+        elif hasattr(settings, "llm_models"):
+            object.__setattr__(settings, "llm_models", json.dumps(models_dict))
+    except Exception:
+        object.__setattr__(settings, "llm_models", models_dict)
+
+    if hasattr(settings, "ollama_model"):
+        object.__setattr__(settings, "ollama_model", model_clean)
+
+    _upsert_env_file({
+        "OLLAMA_BASE_URL": base_clean,
+        "OLLAMA_MODEL": model_clean,
+        "LLM_MODELS": json.dumps(models_dict),
+        "EMBEDDING_MODEL": embed_clean,
+    })
+
+    return {
+        "ollama_base_url": base_clean,
+        "ollama_model": model_clean,
+        "embedding_model": embed_clean,
+    }
