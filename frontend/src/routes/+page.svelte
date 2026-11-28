@@ -139,17 +139,23 @@
     stats
       ? Object.entries(stats.by_category).map(([label, value]) => ({
           label,
-          value: value as number
+          value: value as number,
+          href: `/domains?category=${encodeURIComponent(label)}`
         }))
       : []
   );
 
   let decisionData = $derived(
     stats
-      ? Object.entries(stats.by_decision).map(([label, value]) => ({
-          label,
-          value: value as number
-        }))
+      ? Object.entries(stats.by_decision).map(([label, value]) => {
+          const norm = label.toLowerCase();
+          const status = norm === 'block' ? 'BLOCKED' : norm === 'allow' || norm === 'approve' ? 'ALLOWED' : 'PENDING';
+          return {
+            label,
+            value: value as number,
+            href: `/domains?status=${status}`
+          };
+        })
       : []
   );
 </script>
@@ -187,34 +193,42 @@
     <div class="loading">Loading...</div>
   {:else if stats}
     <div class="stats-grid" class:dimmed={scanning || analyzing}>
-      <StatsCard 
-        title="Total Domains" 
-        value={stats.total_domains}
-        subtitle="tracked domains"
-        trendDirection={totalTrend.direction}
-        trendPercent={totalTrend.percent}
-      />
-      <StatsCard 
-        title="Pending Review" 
-        value={stats.pending_review}
-        subtitle="awaiting decision"
-        trendDirection={pendingTrend.direction}
-        trendPercent={pendingTrend.percent}
-      />
-      <StatsCard 
-        title="Blocked" 
-        value={stats.by_decision?.block || 0}
-        subtitle="blocked domains"
-        trendDirection={blockedTrend.direction}
-        trendPercent={blockedTrend.percent}
-      />
-      <StatsCard 
-        title="Approved" 
-        value={stats.by_decision?.approve || 0}
-        subtitle="allowed domains"
-        trendDirection={approvedTrend.direction}
-        trendPercent={approvedTrend.percent}
-      />
+      <a class="stat-card-link" href="/domains">
+        <StatsCard 
+          title="Total Domains" 
+          value={stats.total_domains}
+          subtitle="tracked domains"
+          trendDirection={totalTrend.direction}
+          trendPercent={totalTrend.percent}
+        />
+      </a>
+      <a class="stat-card-link" href="/domains?status=PENDING">
+        <StatsCard 
+          title="Pending Review" 
+          value={stats.pending_review}
+          subtitle="awaiting decision"
+          trendDirection={pendingTrend.direction}
+          trendPercent={pendingTrend.percent}
+        />
+      </a>
+      <a class="stat-card-link" href="/domains?status=BLOCKED">
+        <StatsCard 
+          title="Blocked" 
+          value={stats.by_decision?.block || 0}
+          subtitle="blocked domains"
+          trendDirection={blockedTrend.direction}
+          trendPercent={blockedTrend.percent}
+        />
+      </a>
+      <a class="stat-card-link" href="/domains?status=ALLOWED">
+        <StatsCard 
+          title="Approved" 
+          value={(stats.by_decision?.allow ?? 0) + (stats.by_decision?.approve ?? 0)}
+          subtitle="allowed domains"
+          trendDirection={approvedTrend.direction}
+          trendPercent={approvedTrend.percent}
+        />
+      </a>
     </div>
     
     <div class="charts" class:dimmed={scanning || analyzing}>
@@ -536,5 +550,16 @@
       padding: 0.6rem 0.9rem;
       white-space: nowrap;
     }
+  }
+
+  .stat-card-link {
+    display: block;
+    text-decoration: none;
+    color: inherit;
+    border-radius: 12px;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .stat-card-link:hover {
+    transform: translateY(-2px);
   }
 </style>

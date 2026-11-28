@@ -1,5 +1,5 @@
 <script lang="ts">
-  type CompositionEntry = { label: string; value: number; color?: string };
+  type CompositionEntry = { label: string; value: number; color?: string; href?: string };
   type Segment = CompositionEntry & { color: string; width: number };
 
   const {
@@ -32,22 +32,40 @@
 
 <div class="composition-bar">
   {#each segments() as segment}
-    <div 
-      class="segment" 
-      style="width: {segment.width}%; background: {segment.color};"
-      title="{segment.label}: {segment.value}"
-    ></div>
+    {#if segment.href}
+      <a
+        class="segment segment-link"
+        href={segment.href}
+        style="width: {segment.width}%; background: {segment.color};"
+        title="{segment.label}: {segment.value}"
+        aria-label="{segment.label}: {segment.value}"
+      ></a>
+    {:else}
+      <div 
+        class="segment" 
+        style="width: {segment.width}%; background: {segment.color};"
+        title="{segment.label}: {segment.value}"
+      ></div>
+    {/if}
   {/each}
 </div>
 
 {#if data.length > 0}
   <div class="legend">
     {#each segments() as segment}
-      <div class="legend-item">
-        <span class="dot" style="background: {segment.color};"></span>
-        <span class="label">{segment.label}</span>
-        <span class="value">{segment.value}</span>
-      </div>
+      {#if segment.href}
+        <a class="legend-item legend-link" href={segment.href}>
+          <span class="dot" style="background: {segment.color};"></span>
+          <span class="label">{segment.label}</span>
+          <span class="value">{segment.value}</span>
+        </a>
+      {:else}
+        <div class="legend-item">
+          <span class="dot" style="background: {segment.color};"></span>
+          <span class="label">{segment.label}</span>
+          <span class="value">{segment.value}</span>
+        </div>
+      {/if}
     {/each}
   </div>
 {/if}
@@ -92,5 +110,22 @@
 
   .value {
     color: var(--color-muted);
+  }
+
+  .segment-link {
+    display: block;
+    text-decoration: none;
+  }
+  .segment-link:hover {
+    filter: brightness(1.12);
+  }
+  .legend-link {
+    text-decoration: none;
+    padding: 0.15rem 0.35rem;
+    border-radius: 4px;
+    transition: background 0.15s ease;
+  }
+  .legend-link:hover {
+    background: var(--color-surface-muted, rgba(148, 163, 184, 0.15));
   }
 </style>
