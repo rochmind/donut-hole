@@ -111,6 +111,15 @@
     return order === 'asc' ? '↑' : '↓';
   }
 
+  const NEW_DOMAIN_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+  function isNewDomain(domain: Domain): boolean {
+    const raw = domain.created_at ?? domain.first_seen;
+    if (!raw) return false;
+    const ts = new Date(raw).getTime();
+    return Number.isFinite(ts) && Date.now() - ts <= NEW_DOMAIN_WINDOW_MS;
+  }
+
   function formatFirstSeen(domain: Domain): string {
     const raw = domain.first_seen ?? domain.created_at;
     if (!raw) return '—';
@@ -264,7 +273,11 @@
 </div>
 
 {#snippet domainRow(domain: Domain)}
-  <tr class:selected={selected.includes(domain.id)} aria-selected={selected.includes(domain.id)}>
+  <tr
+    class:selected={selected.includes(domain.id)}
+    class:new-domain={isNewDomain(domain)}
+    aria-selected={selected.includes(domain.id)}
+  >
     <td class="checkbox">
       <input
         type="checkbox"
@@ -274,16 +287,21 @@
       />
     </td>
     <td class="domain-name">
-      <button
-        type="button"
-        class="link"
-        onclick={() => viewDomain(domain.id)}
-        onkeydown={(event: KeyboardEvent) => handleRowActionKeydown(event, domain.id)}
-        use:rowActionButton={domain.id}
-        aria-label={`View details for ${domain.name}`}
-      >
-        {domain.name}
-      </button>
+      <div class="domain-name-wrap">
+        <button
+          type="button"
+          class="link"
+          onclick={() => viewDomain(domain.id)}
+          onkeydown={(event: KeyboardEvent) => handleRowActionKeydown(event, domain.id)}
+          use:rowActionButton={domain.id}
+          aria-label={`View details for ${domain.name}`}
+        >
+          {domain.name}
+        </button>
+        {#if isNewDomain(domain)}
+          <span class="new-badge" title="Discovered in the last 24 hours">NEW</span>
+        {/if}
+      </div>
     </td>
     <td>
       {#if domain.classification}
@@ -762,4 +780,29 @@
     }
   }
   .category-dns-sd { background: rgba(99, 102, 241, 0.15); color: #6366f1; }
+
+  tr.new-domain {
+    background: color-mix(in srgb, var(--color-primary, #2563eb) 6%, var(--color-surface));
+  }
+  tr.new-domain td:first-child {
+    box-shadow: inset 3px 0 0 var(--color-primary, #2563eb);
+  }
+  .domain-name-wrap {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+  .new-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.1rem 0.4rem;
+    border-radius: 999px;
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    background: rgba(37, 99, 235, 0.15);
+    color: var(--color-primary, #2563eb);
+    line-height: 1.2;
+  }
 </style>
