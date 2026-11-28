@@ -18,6 +18,7 @@ COPY tests ./tests/
 COPY scripts ./scripts/
 
 # Install Python dependencies
+ENV PIP_ROOT_USER_ACTION=ignore
 RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir -e .
 
@@ -27,6 +28,10 @@ RUN mkdir -p /app/exports
 # Copy startup script
 COPY scripts/docker-entrypoint.sh /app/docker-entrypoint.sh
 RUN chmod +x /app/docker-entrypoint.sh
+
+# Create non-root user matching host UID 1000
+RUN useradd -m -u 1000 appuser && chown -R appuser:appuser /app
+USER appuser
 
 # Expose port
 EXPOSE 8343
