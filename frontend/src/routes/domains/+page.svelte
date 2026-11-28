@@ -549,6 +549,11 @@
 
   .pill-row-scroll {
     flex-wrap: wrap;
+    min-width: 0; /* flex item must be allowed to shrink for overflow-x to work */
+    max-width: 36rem;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    scrollbar-width: thin;
   }
 
   .pill {
@@ -716,5 +721,53 @@
   .list-container.loading {
     opacity: 0.6;
     pointer-events: none;
+  }
+
+  /* Mobile: stack header, let pills and search scroll */
+  @media (max-width: 768px) {
+    .header-top {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.75rem;
+    }
+    .header-actions {
+      flex-wrap: wrap;
+      width: 100%;
+    }
+    .header-actions button {
+      padding: 0.6rem 0.9rem;
+    }
+    .filter-trailing {
+      width: 100%;
+    }
+    .search-wrapper {
+      flex: 1;
+    }
+    .search-input {
+      flex: 1;
+      min-width: 0;
+    }
+    .search-wrapper {
+      min-width: 0;
+      width: 100%;
+    }
+    .filter-group {
+      min-width: 0;
+      width: 100%;
+    }
+    .pill-row-scroll {
+      max-width: 100%;
+    }
+    .filters-bar {
+      display: grid; /* definite track lets children shrink below their content width */
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.75rem;
+    }
+    .filter-trailing {
+      min-width: 0;
+      flex-wrap: wrap;
+      margin-left: 0;
+      width: 100%;
+    }
   }
 </style>

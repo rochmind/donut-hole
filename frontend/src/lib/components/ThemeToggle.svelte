@@ -178,6 +178,14 @@
     line-height: 1;
   }
 
+  /* Mobile: shrink so the segmented control fits phone screens */
+  @media (max-width: 480px) {
+    .theme-toggle button {
+      padding: 0.3rem 0.35rem;
+      font-size: 0.7rem;
+    }
+  }
+
   .theme-toggle button:hover {
     color: var(--color-fg);
     background: color-mix(in srgb, var(--color-surface) 60%, transparent);

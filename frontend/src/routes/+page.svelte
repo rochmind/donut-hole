@@ -519,4 +519,22 @@
   .source-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
   .source-dot.auto { background: #818cf8; }
   .source-dot.manual { background: #f59e0b; }
+
+  /* Mobile: stack header, let buttons wrap */
+  @media (max-width: 768px) {
+    .header {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.75rem;
+    }
+    .actions {
+      flex-wrap: wrap;
+      width: 100%;
+    }
+    .btn-primary, .btn-secondary {
+      flex: 1;
+      padding: 0.6rem 0.9rem;
+      white-space: nowrap;
+    }
+  }
 </style>
