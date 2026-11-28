@@ -328,18 +328,18 @@ async def _generate_timeseries(period: str, category: Optional[str], db: AsyncSe
     else:
         start_date = now - timedelta(days=7)
 
+    day_expr = func.date(func.coalesce(Domain.last_seen, Domain.first_seen, Domain.created_at))
     query = (
         select(
-            func.date(DeviceQueries.first_seen).label("date"),
+            day_expr.label("date"),
             Classification.category,
-            func.sum(DeviceQueries.query_count).label("request_count"),
+            func.sum(Domain.query_count).label("request_count"),
         )
-        .select_from(DeviceQueries)
-        .join(Domain, DeviceQueries.domain_id == Domain.id)
+        .select_from(Domain)
         .join(Classification, Domain.id == Classification.domain_id)
-        .where(DeviceQueries.first_seen >= start_date)
-        .group_by(func.date(DeviceQueries.first_seen), Classification.category)
-        .order_by(func.date(DeviceQueries.first_seen), Classification.category)
+        .where(func.coalesce(Domain.last_seen, Domain.first_seen, Domain.created_at) >= start_date)
+        .group_by(func.date(func.coalesce(Domain.last_seen, Domain.first_seen, Domain.created_at)), Classification.category)
+        .order_by(func.date(func.coalesce(Domain.last_seen, Domain.first_seen, Domain.created_at)), Classification.category)
     )
 
     if category:

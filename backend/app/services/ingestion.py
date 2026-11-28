@@ -84,6 +84,7 @@ class DomainIngestionService:
                 ingested_count += 1
 
         await db.commit()
+        await refresh_daily_query_stats(db)
         logger.info("Domain ingestion complete", extra={"imported": ingested_count})
         return {"imported": ingested_count}
 
@@ -244,3 +245,30 @@ class DomainIngestionService:
             auto_count = await get_auto_decision_service().apply_auto_decisions(db)
             logger.info(f"Auto-decisions applied to {auto_count} domains")
         return analyzed_count
+
+
+async def refresh_daily_query_stats(db: AsyncSession) -> None:
+    """Upsert daily_query_stats from domains + classifications and clear timeseries cache."""
+    from sqlalchemy import text
+    await db.execute(text("""
+        INSERT INTO daily_query_stats (day, category, request_count, unique_domains, updated_at)
+        SELECT
+            DATE(COALESCE(d.last_seen, d.first_seen, d.created_at, NOW())) AS day,
+            c.category,
+            COALESCE(SUM(d.query_count), 0)::int AS request_count,
+            COUNT(DISTINCT d.id)::int AS unique_domains,
+            NOW()
+        FROM domains d
+        JOIN classifications c ON c.domain_id = d.id
+        GROUP BY 1, 2
+        ON CONFLICT (day, category) DO UPDATE
+        SET request_count  = EXCLUDED.request_count,
+            unique_domains = EXCLUDED.unique_domains,
+            updated_at     = NOW();
+    """))
+    await db.commit()
+    try:
+        from app.api.v1.stats import _timeseries_cache
+        _timeseries_cache._store.clear()
+    except Exception:
+        pass

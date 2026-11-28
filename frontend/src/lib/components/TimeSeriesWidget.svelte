@@ -70,11 +70,13 @@
     <ul class="entries">
       {#each items as item}
         <li>
-          <div class="row">
-            <span class="date">{item.date}</span>
-            <span class="category">{item.category}</span>
-          </div>
-          <p class="count">{item.request_count.toLocaleString()} requests</p>
+          <a class="entry-link" href={`/domains?category=${encodeURIComponent(item.category)}`}>
+            <div class="row">
+              <span class="date">{item.date}</span>
+              <span class="category">{item.category} &rarr;</span>
+            </div>
+            <p class="count">{item.request_count.toLocaleString()} requests</p>
+          </a>
         </li>
       {/each}
     </ul>
@@ -190,5 +192,15 @@
       flex-direction: column;
       align-items: flex-start;
     }
+  }
+
+  .entry-link {
+    display: block;
+    text-decoration: none;
+    color: inherit;
+  }
+
+  .entries li:hover {
+    border-color: var(--color-primary, #2563eb);
   }
 </style>
