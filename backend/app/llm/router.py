@@ -188,3 +188,15 @@ def get_llm_router() -> LLMRouter:
         chain = settings.llm_provider_chain if settings.llm_provider_chain else DEFAULT_CHAIN
         router = LLMRouter(chain=chain)
     return router
+
+
+def reset_llm_router() -> None:
+    """Reset cached LLM router and embedding service so updated settings take effect."""
+    global router
+    router = None
+    try:
+        from app.services import embedding as embedding_module
+
+        embedding_module._embedding_service = None
+    except Exception:
+        pass

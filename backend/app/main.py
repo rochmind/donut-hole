@@ -8,7 +8,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.database import init_db
+from app.database import AsyncSessionLocal, init_db
+from app.services.app_settings import load_persisted_settings
 from app.api import public
 from app.api.v1 import (
     auth,
@@ -34,6 +35,12 @@ async def lifespan(app: FastAPI):
     """Application lifespan handler."""
     # Startup
     await init_db()
+
+    try:
+        async with AsyncSessionLocal() as db:
+            await load_persisted_settings(db)
+    except Exception as e:
+        logging.getLogger(__name__).warning(f"Failed to load persisted settings: {e}")
 
     # Start scheduler
     try:

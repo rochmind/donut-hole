@@ -12,6 +12,7 @@ from app.models.llm_config import LLMConfig
 from app.models.auto_decision_rule import AutoDecisionRule
 from app.models.scheduled_export import ScheduledExport
 from app.models.export_history import ExportHistory
+from app.models.app_setting import AppSetting
 
 __all__ = [
     "Base",
@@ -26,4 +27,5 @@ __all__ = [
     "AutoDecisionRule",
     "ScheduledExport",
     "ExportHistory",
+    "AppSetting",
 ]

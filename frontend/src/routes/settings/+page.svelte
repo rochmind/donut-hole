@@ -29,18 +29,43 @@
 
   async function savePiholeConfig() {
     savingPihole = true; piholeMsg = 'Saving...';
-    const res = await fetch('/api/v1/config/pihole', { method: 'PUT', headers: authHeaders(), body: JSON.stringify({ pihole_url: piholeUrl1, pihole_password: piholePass1 || null, pihole_url_2: piholeUrl2, pihole_password_2: piholePass2 || null }) });
-    if (res.ok) { const u = await res.json(); if (config) Object.assign(config, u); piholePass1 = ''; piholePass2 = ''; piholeMsg = 'Saved Pi-hole settings.'; }
-    else piholeMsg = 'Failed to save.';
-    savingPihole = false;
+    try {
+      const u = await api.updatePiholeConfig({
+        pihole_url: piholeUrl1,
+        pihole_password: piholePass1 || null,
+        pihole_url_2: piholeUrl2,
+        pihole_password_2: piholePass2 || null
+      });
+      if (config) Object.assign(config, u);
+      piholeUrl1 = u.pihole_url || '';
+      piholeUrl2 = u.pihole_url_2 || '';
+      piholePass1 = ''; piholePass2 = '';
+      piholeMsg = 'Saved Pi-hole settings.';
+    } catch {
+      piholeMsg = 'Failed to save.';
+    } finally {
+      savingPihole = false;
+    }
   }
 
   async function saveOllamaConfig() {
     savingOllama = true; ollamaMsg = 'Saving...';
-    const res = await fetch('/api/v1/config/ollama', { method: 'PUT', headers: authHeaders(), body: JSON.stringify({ ollama_base_url: ollamaBaseUrl, ollama_model: ollamaModel, embedding_model: embeddingModel }) });
-    if (res.ok) { const u = await res.json(); if (config) Object.assign(config, u); ollamaMsg = 'Saved Ollama settings.'; }
-    else ollamaMsg = 'Failed to save.';
-    savingOllama = false;
+    try {
+      const u = await api.updateOllamaConfig({
+        ollama_base_url: ollamaBaseUrl,
+        ollama_model: ollamaModel,
+        embedding_model: embeddingModel
+      });
+      if (config) Object.assign(config, u);
+      ollamaBaseUrl = u.ollama_base_url || '';
+      ollamaModel = u.ollama_model || '';
+      embeddingModel = u.embedding_model || '';
+      ollamaMsg = 'Saved Ollama settings.';
+    } catch {
+      ollamaMsg = 'Failed to save.';
+    } finally {
+      savingOllama = false;
+    }
   }
 
   async function saveRule(rule: AutoRule) {

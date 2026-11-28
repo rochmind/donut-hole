@@ -8,6 +8,7 @@ import httpx
 
 from app.config import settings
 from app.llm.base import ClassificationResult, LLMProvider, ProviderError
+from app.services.app_settings import get_ollama_model
 from .constants import (
     CATEGORIES,
     CATEGORY_ALIASES,
@@ -21,9 +22,27 @@ class OllamaProvider(LLMProvider):
 
     def __init__(self, base_url: Optional[str] = None, model: Optional[str] = None):
         """Initialize Ollama provider."""
+        self._explicit_base_url = base_url
+        self._explicit_model = model
         self.base_url = base_url or settings.ollama_base_url
-        self.model = model or settings.llm_models.get("ollama", "llama2")
+        self.model = self._resolve_model()
         self.client = httpx.AsyncClient(base_url=self.base_url, timeout=600.0)
+
+    def _resolve_model(self) -> str:
+        """Resolve the active Ollama model from explicit override or current settings."""
+        if self._explicit_model:
+            return self._explicit_model
+        return get_ollama_model()
+
+    async def _ensure_client(self) -> None:
+        """Refresh the HTTP client and model when runtime settings change."""
+        target_url = self._explicit_base_url or settings.ollama_base_url
+        if target_url != self.base_url:
+            old_client = self.client
+            self.base_url = target_url
+            self.client = httpx.AsyncClient(base_url=self.base_url, timeout=600.0)
+            await old_client.aclose()
+        self.model = self._resolve_model()
 
     def is_available(self) -> bool:
         """Check if Ollama is available."""
@@ -103,6 +122,7 @@ class OllamaProvider(LLMProvider):
         self, domain: str, context: Optional[dict] = None, timeout: int = 60
     ) -> ClassificationResult:
         """Classify a domain using Ollama."""
+        await self._ensure_client()
         prompt = CLASSIFICATION_PROMPT.format(categories=", ".join(CATEGORIES), domain=domain)
 
         try:
@@ -219,6 +239,7 @@ class OllamaProvider(LLMProvider):
         if not domains:
             return []
 
+        await self._ensure_client()
         domains_text = "\n".join([f"{i + 1}. {d}" for i, d in enumerate(domains)])
         prompt = CLASSIFICATION_BATCH_PROMPT.format(
             categories=", ".join(CATEGORIES), domains=domains_text
@@ -298,6 +319,7 @@ class OllamaProvider(LLMProvider):
 
     async def generate_embedding(self, text: str) -> list[float]:
         """Generate embedding using Ollama."""
+        await self._ensure_client()
         # Use embedding model from settings.embedding_model
         embedding_model = settings.embedding_model
         try:

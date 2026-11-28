@@ -72,7 +72,30 @@ class ApiClient {
 
   // Config
   async getConfig() {
-    return this.request<any>('/config/settings');
+    return this.request<any>('/config/settings', { cache: 'no-store' });
+  }
+
+  async updatePiholeConfig(payload: {
+    pihole_url: string;
+    pihole_password: string | null;
+    pihole_url_2: string;
+    pihole_password_2: string | null;
+  }) {
+    return this.request<any>('/config/pihole', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async updateOllamaConfig(payload: {
+    ollama_base_url: string;
+    ollama_model: string;
+    embedding_model: string;
+  }) {
+    return this.request<any>('/config/ollama', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
   }
 
   // Domains
