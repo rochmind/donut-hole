@@ -79,9 +79,27 @@
     return match ? match[1] : null;
   }
 
+  let copiedGravity = $state(false);
+
   async function copyGravityUrl() {
     try {
-      await navigator.clipboard.writeText(gravityUrl);
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(gravityUrl);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = gravityUrl;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        if (!ok) throw new Error('execCommand copy failed');
+      }
+      copiedGravity = true;
+      setTimeout(() => (copiedGravity = false), 2000);
       show('Gravity link copied to clipboard', 'success');
     } catch (e) {
       console.error('Failed to copy gravity URL:', e);
@@ -122,17 +140,23 @@
         Use <strong>{gravityHost}</strong> as your Donut-Hole gravity source. It keeps the blocklist up to date automatically.
       </p>
       <div class="gravity-link-row">
-        <input type="text" readonly value={gravityUrl} />
+        <input type="text" readonly value={gravityUrl} onclick={(e) => (e.currentTarget as HTMLInputElement).select()} />
         <button
           class="btn btn-outline copy-btn"
           type="button"
           aria-label="Copy gravity link"
           onclick={copyGravityUrl}
         >
+          {#if copiedGravity}
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="20 6 9 17 4 12"/>
+            </svg>
+          {:else}
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect width="14" height="14" x="8" y="8" rx="2" ry="2"/>
             <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>
           </svg>
+          {/if}
         </button>
       </div>
       <div class="gravity-instructions">
