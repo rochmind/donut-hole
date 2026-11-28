@@ -9,20 +9,25 @@
   import Snackbar from '$lib/components/Snackbar.svelte';
   import { toaster, snackbarToaster } from '$lib/utils/toast';
   import { browser } from '$app/environment';
+  import { env } from '$env/dynamic/public';
   import LayoutDashboard from 'lucide-svelte/icons/layout-dashboard';
   import Globe from 'lucide-svelte/icons/globe';
   import Download from 'lucide-svelte/icons/download';
   import Coins from 'lucide-svelte/icons/coins';
   import Settings from 'lucide-svelte/icons/settings';
   import LogOut from 'lucide-svelte/icons/log-out';
+  import PanelLeftClose from 'lucide-svelte/icons/panel-left-close';
+  import PanelLeftOpen from 'lucide-svelte/icons/panel-left-open';
 
   let { children } = $props();
   let mounted = $state(false);
   let authState = $state({ isAuthenticated: false, loading: true });
+  let sidebarCollapsed = $state(false);
 
   $effect(() => {
     if (mounted || !browser) return;
 
+    sidebarCollapsed = localStorage.getItem('sidebar_collapsed') === 'true';
     auth.init();
     mounted = true;
   });
@@ -50,29 +55,51 @@
     }
   });
 
+  function toggleSidebar() {
+    sidebarCollapsed = !sidebarCollapsed;
+    if (browser) {
+      localStorage.setItem('sidebar_collapsed', String(sidebarCollapsed));
+    }
+  }
+
   function focusMainContent() {
     if (!browser) return;
     document.getElementById('main-content')?.focus();
   }
 </script>
 
-<div class="app">
+<div class="app" class:sidebar-collapsed={sidebarCollapsed}>
   <a class="skip-link" href="#main-content" onclick={focusMainContent}>Skip to main content</a>
   {#if authState.isAuthenticated}
-    <nav class="sidebar">
-      <a class="logo" href="/" aria-label="Go to dashboard">
-        <span class="logo-icon" aria-hidden="true"></span>
-        <span class="logo-text">Donut-Hole</span>
-      </a>
+    <nav class="sidebar" aria-label="Primary navigation">
+      <div class="sidebar-top">
+        <a class="logo" href="/" aria-label="Go to dashboard" title="Donut-Hole">
+          <span class="logo-icon" aria-hidden="true"></span>
+          <span class="logo-text">Donut-Hole</span>
+        </a>
+        <button
+          type="button"
+          class="sidebar-collapse-btn"
+          onclick={toggleSidebar}
+          aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Minimize sidebar'}
+          title={sidebarCollapsed ? 'Expand sidebar' : 'Minimize sidebar'}
+        >
+          {#if sidebarCollapsed}
+            <PanelLeftOpen size={18} aria-hidden="true" />
+          {:else}
+            <PanelLeftClose size={18} aria-hidden="true" />
+          {/if}
+        </button>
+      </div>
       <ul class="nav-links">
-        <li><button onclick={() => window.location.href = '/'}><LayoutDashboard size={18} aria-hidden="true" /> Dashboard</button></li>
-        <li><button onclick={() => window.location.href = '/domains'}><Globe size={18} aria-hidden="true" /> Domains</button></li>
-        <li><button onclick={() => window.location.href = '/export'}><Download size={18} aria-hidden="true" /> Export</button></li>
-        <li><button onclick={() => window.location.href = '/costs'}><Coins size={18} aria-hidden="true" /> Costs</button></li>
-        <li><button onclick={() => window.location.href = '/settings'}><Settings size={18} aria-hidden="true" /> Settings</button></li>
+        <li><button title="Dashboard" onclick={() => window.location.href = '/'}><LayoutDashboard size={18} aria-hidden="true" /> <span class="nav-label">Dashboard</span></button></li>
+        <li><button title="Domains" onclick={() => window.location.href = '/domains'}><Globe size={18} aria-hidden="true" /> <span class="nav-label">Domains</span></button></li>
+        <li><button title="Export" onclick={() => window.location.href = '/export'}><Download size={18} aria-hidden="true" /> <span class="nav-label">Export</span></button></li>
+        <li><button title="Costs" onclick={() => window.location.href = '/costs'}><Coins size={18} aria-hidden="true" /> <span class="nav-label">Costs</span></button></li>
+        <li><button title="Settings" onclick={() => window.location.href = '/settings'}><Settings size={18} aria-hidden="true" /> <span class="nav-label">Settings</span></button></li>
       </ul>
       <div class="sidebar-footer">
-        <button class="logout" onclick={() => auth.logout()}><LogOut size={18} aria-hidden="true" /> Logout</button>
+        <button class="logout" title="Logout" onclick={() => auth.logout()}><LogOut size={18} aria-hidden="true" /> <span class="nav-label">Logout</span></button>
       </div>
     </nav>
   {/if}
@@ -97,7 +124,7 @@
         <span>Donut-Hole</span>
       </div>
       <div class="footer-meta">
-        <span class="version">v1.0.0</span>
+        <span class="version">v1.0.1</span>
       </div>
     </footer>
   </main>
