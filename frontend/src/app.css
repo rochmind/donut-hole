@@ -205,3 +205,63 @@ header {
 .footer-meta a:hover {
   text-decoration: underline;
 }
+
+/* Mobile: sidebar becomes a bottom tab bar */
+@media (max-width: 768px) {
+  .sidebar {
+    top: auto;
+    right: 0;
+    width: auto;
+    flex-direction: row;
+    align-items: stretch;
+    height: 56px;
+    border-right: none;
+    border-top: 1px solid var(--color-border);
+    z-index: 100;
+  }
+
+  .sidebar .logo {
+    display: none;
+  }
+
+  .nav-links {
+    display: flex;
+    flex: 1;
+    justify-content: space-around;
+    align-items: stretch;
+    padding: 0;
+  }
+
+  .nav-links li button {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.15rem;
+    padding: 0.4rem 0.5rem;
+    font-size: 0.65rem;
+  }
+
+  .sidebar-footer {
+    display: flex;
+    align-items: center;
+    padding: 0 var(--space-2);
+    border-top: none;
+    border-left: 1px solid var(--color-border);
+  }
+
+  .sidebar-footer .logout {
+    width: auto;
+    padding: 0.5rem;
+  }
+
+  .main {
+    margin-left: 0;
+    padding-bottom: 56px; /* keep footer clear of the bottom bar */
+  }
+
+  header,
+  .app-footer {
+    padding-left: var(--space-3);
+    padding-right: var(--space-3);
+  }
+}
