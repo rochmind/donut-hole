@@ -121,7 +121,7 @@ def canonicalize_domain(domain: str) -> str:
 class GravityService:
     """Cache-backed gravity snapshot generator with safeties."""
 
-    BASE_TTL_SECONDS = 2 * 60 * 60  # 2 hours
+    BASE_TTL_SECONDS = 60  # 1 minute
     JITTER_FACTOR = 0.1
     MAX_STALE_SECONDS = 4 * 60 * 60
     NEGATIVE_CACHE_SECONDS = 30
@@ -208,6 +208,10 @@ class GravityService:
                 ttl,
             )
             return snapshot
+
+    def invalidate(self) -> None:
+        self._snapshot = None
+        self._expires_at = None
 
     def _is_cache_valid(self, now: datetime) -> bool:
         return bool(self._snapshot and self._expires_at and now < self._expires_at)
