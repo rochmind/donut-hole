@@ -1,6 +1,7 @@
 <script lang="ts">
   import { browser } from '$app/environment';
   import { api } from '$lib/api/client';
+  import { auth } from '$lib/stores/auth';
 
   type TimeSeriesPeriod = 'day' | 'week' | 'month';
 
@@ -10,13 +11,21 @@
     request_count: number;
   };
 
-  export let period: TimeSeriesPeriod = 'week';
-  export let title = 'Request Volume';
-  export let emptyMessage = 'No time-series data yet.';
+  let {
+    period = 'week' as TimeSeriesPeriod,
+    title = 'Request Volume',
+    emptyMessage = 'No time-series data yet.'
+  }: {
+    period?: TimeSeriesPeriod;
+    title?: string;
+    emptyMessage?: string;
+  } = $props();
 
-  let items: TimeSeriesItem[] = [];
-  let loading = true;
-  let error: string | null = null;
+  let items = $state<TimeSeriesItem[]>([]);
+  let loading = $state(true);
+  let error = $state<string | null>(null);
+  let dateOrder = $state<'desc' | 'asc'>('desc');
+  let sortOrder = $state<'desc' | 'asc'>('desc');
 
   type TimeSeriesResponse = { items?: TimeSeriesItem[] };
   type TimeSeriesApi = typeof api & {
@@ -24,8 +33,16 @@
   };
   const client = api as TimeSeriesApi;
 
-  $: dayCount = new Set(items.map((item) => item.date)).size;
-  $: categoryCount = new Set(items.map((item) => item.category)).size;
+  let sortedItems = $derived(
+    [...items].sort((a, b) => {
+      if (a.date !== b.date) {
+        return dateOrder === 'desc' ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date);
+      }
+      return sortOrder === 'desc' ? b.request_count - a.request_count : a.request_count - b.request_count;
+    })
+  );
+  let dayCount = $derived(new Set(items.map((item) => item.date)).size);
+  let categoryCount = $derived(new Set(items.map((item) => item.category)).size);
 
   async function loadSeries() {
     loading = true;
@@ -41,9 +58,15 @@
     }
   }
 
-  if (browser) {
-    loadSeries();
-  }
+  $effect(() => {
+    if (!browser) return;
+    const unsubscribe = auth.subscribe((state) => {
+      if (!state.loading && state.isAuthenticated) {
+        loadSeries();
+      }
+    });
+    return unsubscribe;
+  });
 </script>
 
 <section class="time-series" aria-live="polite">
@@ -55,6 +78,22 @@
     <div class="ts-meta">
       <span>{dayCount} {dayCount === 1 ? 'day' : 'days'}</span>
       <span>{categoryCount} {categoryCount === 1 ? 'category' : 'categories'}</span>
+      <button
+        type="button"
+        class="sort-toggle-btn"
+        onclick={() => (dateOrder = dateOrder === 'desc' ? 'asc' : 'desc')}
+        title={dateOrder === 'desc' ? 'Dates sorted newest first' : 'Dates sorted oldest first'}
+      >
+        {dateOrder === 'desc' ? '↓ Newest' : '↑ Oldest'}
+      </button>
+      <button
+        type="button"
+        class="sort-toggle-btn"
+        onclick={() => (sortOrder = sortOrder === 'desc' ? 'asc' : 'desc')}
+        title={sortOrder === 'desc' ? 'Sorted descending (highest requests first)' : 'Sorted ascending (lowest requests first)'}
+      >
+        {sortOrder === 'desc' ? '↓ High–Low' : '↑ Low–High'}
+      </button>
     </div>
   </header>
 
@@ -68,7 +107,7 @@
     </div>
   {:else}
     <ul class="entries">
-      {#each items as item}
+      {#each sortedItems as item}
         <li>
           <a class="entry-link" href={`/domains?category=${encodeURIComponent(item.category)}`}>
             <div class="row">
@@ -123,6 +162,8 @@
 
   .ts-meta {
     display: flex;
+    align-items: center;
+    flex-wrap: wrap;
     gap: 0.75rem;
     font-size: 0.75rem;
     color: var(--ts-muted);
@@ -202,5 +243,21 @@
 
   .entries li:hover {
     border-color: var(--color-primary, #2563eb);
+  }
+
+  .sort-toggle-btn {
+    padding: 0.25rem 0.6rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    border: 1px solid var(--ts-border);
+    border-radius: 6px;
+    background: var(--ts-bg);
+    color: var(--color-fg, #0f172a);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .sort-toggle-btn:hover {
+    background: rgba(148, 163, 184, 0.15);
   }
 </style>

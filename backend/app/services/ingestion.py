@@ -1,11 +1,12 @@
+import asyncio
 """Domain ingestion service for importing domains from Pi-hole."""
 
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 
 import tldextract
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.pihole import PiHoleAPIAdapter
@@ -18,6 +19,32 @@ def extract_root_domain(domain: str) -> str:
     """Extract root domain from full domain."""
     extracted = tldextract.extract(domain)
     return f"{extracted.domain}.{extracted.suffix}"
+
+
+def _to_utc(dt: datetime) -> datetime:
+    """Normalize naive datetimes to UTC for safe comparison."""
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+
+
+def _pick_later(current: Optional[datetime], candidate: Optional[datetime]) -> Optional[datetime]:
+    """Return the later of two datetimes, handling None and naive/aware mixes safely."""
+    if not isinstance(candidate, datetime):
+        return candidate if current is None or not isinstance(current, datetime) else current
+    if not isinstance(current, datetime):
+        return candidate
+    return candidate if _to_utc(candidate) > _to_utc(current) else current
+
+
+def _pick_earlier(current: Optional[datetime], candidate: Optional[datetime]) -> Optional[datetime]:
+    """Return the earlier of two datetimes, handling None and naive/aware mixes safely."""
+    if not isinstance(candidate, datetime):
+        return candidate if current is None or not isinstance(current, datetime) else current
+    if not isinstance(current, datetime):
+        return candidate
+    return candidate if _to_utc(candidate) < _to_utc(current) else current
+
+
+_INGEST_LOCK = asyncio.Lock()
 
 
 class DomainIngestionService:
@@ -51,6 +78,15 @@ class DomainIngestionService:
         from_time: Optional[datetime] = None,
     ) -> dict:
         """Ingest domains from all configured Pi-holes into the database."""
+        async with _INGEST_LOCK:
+            return await self._ingest_domains_locked(db, from_time=from_time)
+
+    async def _ingest_domains_locked(
+        self,
+        db: AsyncSession,
+        from_time: Optional[datetime] = None,
+    ) -> dict:
+        """Serialized inner ingestion worker protected by _INGEST_LOCK."""
         logger.info("Starting domain ingestion from Pi-hole(s)")
         pihole_domains = []
         for idx, adp in enumerate(self._get_adapters(), start=1):
@@ -60,27 +96,41 @@ class DomainIngestionService:
             pihole_domains.extend(items)
 
         ingested_count = 0
+        pending_domains: dict[str, Domain] = {}
 
         for domain_info in pihole_domains:
-            # Check if domain already exists
-            result = await db.execute(select(Domain).where(Domain.name == domain_info.domain))
+            norm_name = (domain_info.domain or "").strip().lower().rstrip(".")
+            if not norm_name:
+                continue
+
+            pending_domain = pending_domains.get(norm_name)
+            if pending_domain is not None:
+                pending_domain.last_seen = _pick_later(pending_domain.last_seen, domain_info.last_seen)
+                pending_domain.first_seen = _pick_earlier(pending_domain.first_seen, domain_info.first_seen)
+                pending_domain.query_count = pending_domain.query_count + domain_info.query_count
+                continue
+
+            # Check if domain already exists (case-insensitive)
+            result = await db.execute(select(Domain).where(func.lower(Domain.name) == norm_name))
             existing_domain = result.scalar_one_or_none()
 
             if existing_domain:
-                # Update existing domain
-                existing_domain.last_seen = domain_info.last_seen
+                # Update existing domain and cache in pending_domains for Pi-hole #2
+                existing_domain.last_seen = _pick_later(existing_domain.last_seen, domain_info.last_seen)
                 existing_domain.query_count = existing_domain.query_count + domain_info.query_count
+                pending_domains[norm_name] = existing_domain
             else:
                 # Create new domain
                 new_domain = Domain(
-                    name=domain_info.domain,
-                    root_domain=extract_root_domain(domain_info.domain),
+                    name=norm_name,
+                    root_domain=extract_root_domain(norm_name),
                     first_seen=domain_info.first_seen,
                     last_seen=domain_info.last_seen,
                     query_count=domain_info.query_count,
                     source="pihole-api",
                 )
                 db.add(new_domain)
+                pending_domains[norm_name] = new_domain
                 ingested_count += 1
 
         await db.commit()
@@ -93,6 +143,7 @@ class DomainIngestionService:
         from app.models.device_queries import DeviceQueries
 
         ingested_count = 0
+        pending_device_queries: dict[tuple, DeviceQueries] = {}
         for idx, adp in enumerate(self._get_adapters(), start=1):
             devices = await adp.get_devices()
             for device in devices:
@@ -104,6 +155,13 @@ class DomainIngestionService:
                     domain = result.scalar_one_or_none()
 
                     if not domain:
+                        continue
+
+                    pending_key = (domain.id, device_info.device_name)
+                    pending_dq = pending_device_queries.get(pending_key)
+                    if pending_dq is not None:
+                        pending_dq.query_count = pending_dq.query_count + device_info.query_count
+                        pending_dq.last_seen = _pick_later(pending_dq.last_seen, device_info.last_seen)
                         continue
 
                     # Check if device query already exists
@@ -127,6 +185,7 @@ class DomainIngestionService:
                             last_seen=device_info.last_seen,
                         )
                         db.add(device_query)
+                        pending_device_queries[pending_key] = device_query
                         ingested_count += 1
         await db.commit()
         return ingested_count
@@ -165,7 +224,19 @@ class DomainIngestionService:
         remaining_domains = []
         for domain in unclassified_domains:
             name_lower = domain.name.lower().rstrip(".")
-            if name_lower.endswith(".arpa") or "." not in name_lower:
+            if name_lower.startswith("_"):
+                db.add(
+                    Classification(
+                        domain_id=domain.id,
+                        category="DNS-SD",
+                        confidence=100,
+                        reasoning="DNS-Based Service Discovery / SRV record (_service).",
+                        llm_provider="rule",
+                        llm_model="dns-sd-rule",
+                    )
+                )
+                analyzed_count += 1
+            elif name_lower.endswith(".arpa") or "." not in name_lower:
                 db.add(
                     Classification(
                         domain_id=domain.id,
