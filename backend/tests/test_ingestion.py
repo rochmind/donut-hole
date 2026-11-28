@@ -117,6 +117,79 @@ class TestDomainIngestionService:
         assert existing.query_count == 15
 
     @pytest.mark.asyncio
+    async def test_ingest_domains_deduplicates_across_piholes(self, monkeypatch, test_db):
+        """Duplicate domains returned across multiple Pi-holes should merge instead of raising UniqueViolationError."""
+        await test_db.execute(delete(Classification))
+        await test_db.execute(delete(Domain))
+        await test_db.commit()
+
+        t1 = datetime(2026, 11, 28, 7, 31, 28, tzinfo=timezone.utc)
+        t2 = datetime(2026, 11, 28, 8, 3, 38, tzinfo=timezone.utc)
+
+        adp1 = MagicMock()
+        adp1.base_url = "http://pihole-1:80"
+        adp1.get_all_domains = AsyncMock(
+            return_value=[
+                SimpleNamespace(
+                    domain="broker5-1.mel2.prod.zpath.net",
+                    first_seen=t2,
+                    last_seen=t2,
+                    query_count=2,
+                )
+            ]
+        )
+        adp2 = MagicMock()
+        adp2.base_url = "http://pihole-2:80"
+        adp2.get_all_domains = AsyncMock(
+            return_value=[
+                SimpleNamespace(
+                    domain="broker5-1.mel2.prod.zpath.net",
+                    first_seen=t1,
+                    last_seen=t1,
+                    query_count=3,
+                )
+            ]
+        )
+
+        monkeypatch.setattr(ingestion_service, "refresh_daily_query_stats", AsyncMock())
+        service = DomainIngestionService()
+        monkeypatch.setattr(service, "_get_adapters", lambda: [adp1, adp2])
+
+        result = await service.ingest_domains(test_db)
+        assert result == {"imported": 1}
+
+        row = (
+            await test_db.execute(
+                select(Domain).where(Domain.name == "broker5-1.mel2.prod.zpath.net")
+            )
+        ).scalar_one()
+        assert row.query_count == 5
+        assert normalize_timestamp(row.first_seen) == t1
+        assert normalize_timestamp(row.last_seen) == t2
+
+        # Re-ingest with naive datetimes (as returned by PiHoleAPIAdapter) against aware DB rows
+        adp1.get_all_domains = AsyncMock(
+            return_value=[
+                SimpleNamespace(
+                    domain="broker5-1.mel2.prod.zpath.net",
+                    first_seen=datetime(2026, 11, 28, 8, 5, 0),
+                    last_seen=datetime(2026, 11, 28, 8, 5, 0),
+                    query_count=1,
+                )
+            ]
+        )
+        adp2.get_all_domains = AsyncMock(return_value=[])
+        result2 = await service.ingest_domains(test_db)
+        assert result2 == {"imported": 0}
+        row2 = (
+            await test_db.execute(
+                select(Domain).where(Domain.name == "broker5-1.mel2.prod.zpath.net")
+            )
+        ).scalar_one()
+        assert row2.query_count == 6
+        assert normalize_timestamp(row2.last_seen) == datetime(2026, 11, 28, 8, 5, 0, tzinfo=timezone.utc)
+
+    @pytest.mark.asyncio
     async def test_ingest_device_queries_empty(self, mock_adapter):
         """Test ingesting device queries with no devices."""
         mock_adapter.get_devices.return_value = []

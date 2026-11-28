@@ -26,6 +26,7 @@ ALLOWED_CATEGORIES = {
     "Ambiguous",
     "Legitimate",
     "Local",
+    "DNS-SD",
 }
 
 CATEGORY_ALIASES = {
@@ -50,6 +51,9 @@ CATEGORY_ALIASES = {
     "local": "Local",
     "internal": "Local",
     "arpa": "Local",
+    "dns-sd": "DNS-SD",
+    "dnssd": "DNS-SD",
+    "srv": "DNS-SD",
 }
 
 

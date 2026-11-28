@@ -1,3 +1,4 @@
+import os
 """Main FastAPI application."""
 
 import logging
@@ -62,7 +63,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Donut-Hole API",
     description="AI-enhanced Pi-hole domain classifier with vector-based learning",
-    version="0.1.0",
+    version=os.getenv("BACKEND_VERSION", "1.0.1"),
     lifespan=lifespan,
 )
 
@@ -97,4 +98,4 @@ async def health_check():
 @app.get("/")
 async def root():
     """Root endpoint."""
-    return {"message": "Donut-Hole API", "version": "0.1.0"}
+    return {"message": "Donut-Hole API", "version": os.getenv("BACKEND_VERSION", "1.0.1")}

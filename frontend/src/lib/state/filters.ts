@@ -19,7 +19,8 @@ export const CATEGORY_FILTER_OPTIONS = [
   { label: 'Phishing', value: 'Phishing' },
   { label: 'Ambiguous', value: 'Ambiguous' },
   { label: 'Legitimate', value: 'Legitimate' },
-  { label: 'Local', value: 'Local' }
+  { label: 'Local', value: 'Local' },
+  { label: 'DNS-SD', value: 'DNS-SD' }
 ] as const;
 
 export type CategoryFilterValue = (typeof CATEGORY_FILTER_OPTIONS)[number]['value'];

@@ -24,7 +24,7 @@ def generate_hosts_format(domains: list[Domain]) -> str:
         "",
     ]
 
-    for domain in domains:
+    for domain in sorted(domains, key=lambda d: d.name):
         lines.append(f"0.0.0.0 {domain.name}")
 
     return "\n".join(lines)
@@ -39,7 +39,7 @@ def generate_csv_format(domains: list) -> str:
     writer.writerow(["domain", "root_domain", "category", "confidence", "action", "query_count", "first_seen", "last_seen"])
     
     # Data rows
-    for domain in domains:
+    for domain in sorted(domains, key=lambda d: d.name):
         category = domain.classification.category if domain.classification else ""
         confidence = domain.classification.confidence if domain.classification else ""
         action = domain.decision.action if domain.decision else ""
@@ -65,7 +65,7 @@ class ExportService:
         self, db: AsyncSession, action: str = "block", category: Optional[str] = None
     ) -> list[Domain]:
         """Generate hosts format export filtered by action and optionally by category."""
-        query = select(Domain).join(Decision).where(Decision.action == action)
+        query = select(Domain).join(Decision).where(Decision.action == action).order_by(Domain.name.asc())
 
         if category:
             query = query.join(Classification).where(Classification.category == category)

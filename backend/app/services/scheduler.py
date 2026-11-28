@@ -91,15 +91,13 @@ class SchedulerService:
                 logger.error(f"Error during scheduled export: {e}")
 
     async def daily_query_stats_job(self):
-        """Job to refresh daily query aggregates."""
+        """Job to refresh daily query aggregates from domains + classifications."""
+        from app.services.ingestion import refresh_daily_query_stats
         logger.info("Starting daily query stats aggregation", extra={"job": "daily_query_stats"})
         async with AsyncSessionLocal() as db:
             try:
-                rows = await self._aggregate_daily_query_stats(db)
-                logger.info(
-                    "Daily query stats aggregation complete",
-                    extra={"rows": rows, "lookback_days": settings.timeseries_lookback_days},
-                )
+                await refresh_daily_query_stats(db)
+                logger.info("Daily query stats aggregation complete")
             except Exception as exc:
                 logger.error(
                     "Error during daily query stats aggregation",

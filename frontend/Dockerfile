@@ -15,7 +15,7 @@ RUN npm install
 COPY . .
 
 # Build the application
-RUN npm run build
+RUN npx svelte-kit sync && npm run build
 
 # Expose port
 EXPOSE 5173

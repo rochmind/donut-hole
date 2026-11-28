@@ -135,13 +135,17 @@
     })();
   });
 
+  let categorySortOrder = $state<'desc' | 'asc'>('desc');
+
   let categoryData = $derived(
     stats
-      ? Object.entries(stats.by_category).map(([label, value]) => ({
-          label,
-          value: value as number,
-          href: `/domains?category=${encodeURIComponent(label)}`
-        }))
+      ? Object.entries(stats.by_category)
+          .map(([label, value]) => ({
+            label,
+            value: value as number,
+            href: `/domains?category=${encodeURIComponent(label)}`
+          }))
+          .sort((a, b) => (categorySortOrder === 'desc' ? b.value - a.value : a.value - b.value))
       : []
   );
 
@@ -233,7 +237,17 @@
     
     <div class="charts" class:dimmed={scanning || analyzing}>
       <div class="chart-card">
-        <h2>By Category</h2>
+        <div class="chart-card-header">
+          <h2>By Category</h2>
+          <button
+            type="button"
+            class="sort-toggle-btn"
+            onclick={() => (categorySortOrder = categorySortOrder === 'desc' ? 'asc' : 'desc')}
+            title={categorySortOrder === 'desc' ? 'Sorted descending (highest first)' : 'Sorted ascending (lowest first)'}
+          >
+            {categorySortOrder === 'desc' ? '↓ High–Low' : '↑ Low–High'}
+          </button>
+        </div>
         <CompositionBar data={categoryData} total={stats.total_domains} />
       </div>
 
@@ -561,5 +575,30 @@
   }
   .stat-card-link:hover {
     transform: translateY(-2px);
+  }
+
+  .chart-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+  }
+  .chart-card-header h2 {
+    margin: 0;
+  }
+  .sort-toggle-btn {
+    padding: 0.25rem 0.6rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    background: var(--color-surface);
+    color: var(--color-fg);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .sort-toggle-btn:hover {
+    background: var(--color-surface-muted);
   }
 </style>

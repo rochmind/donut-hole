@@ -761,4 +761,5 @@
       min-height: 32px;
     }
   }
+  .category-dns-sd { background: rgba(99, 102, 241, 0.15); color: #6366f1; }
 </style>

@@ -31,15 +31,16 @@ router = APIRouter(prefix="/export", tags=["export"])
 
 def generate_hosts_format(domains: list[Domain]) -> str:
     """Generate StevenBlack hosts format."""
+    unique_names = sorted({d.name.strip().lower() for d in domains if getattr(d, "name", None) and d.name.strip()})
     lines = [
         "# Donut-Hole Blocklist",
         f"# Generated: {datetime.utcnow().isoformat()}Z",
-        f"# Domains: {len(domains)}",
+        f"# Domains: {len(unique_names)}",
         "",
     ]
 
-    for domain in domains:
-        lines.append(f"0.0.0.0 {domain.name}")
+    for name in unique_names:
+        lines.append(f"0.0.0.0 {name}")
 
     return "\n".join(lines)
 
@@ -84,19 +85,18 @@ async def create_export(
     user: str = Depends(get_current_user),
 ):
     """Create an export in the specified format."""
-    # Validate action if provided
-    action = request.action
-    if action and action not in ["block", "allow"]:
+    # Default to 'block' so blocklist exports never leak allowed or unknown domains
+    action = request.action or "block"
+    if action not in ["block", "allow"]:
         raise HTTPException(status_code=422, detail="Invalid action. Must be 'block' or 'allow'")
 
     # Build query for filtered domains
-    query = select(Domain).join(Decision)
-
-    # Apply action filter
-    if action == "block":
-        query = query.where(Decision.action == "block")
-    elif action == "allow":
-        query = query.where(Decision.action == "allow")
+    query = (
+        select(Domain)
+        .join(Decision)
+        .where(Decision.action == action)
+        .order_by(Domain.name.asc())
+    )
 
     # Apply category filter
     if request.category:

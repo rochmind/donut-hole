@@ -71,6 +71,7 @@ class PiHoleAPIAdapter(PiHoleAdapterProtocol):
     """Pi-hole API v6 adapter with session-based authentication."""
 
     _shared_sessions: dict[str, PiHoleSession] = {}
+    _rate_limited_until: dict[str, datetime] = {}
 
     def __init__(
         self,
@@ -122,6 +123,10 @@ class PiHoleAPIAdapter(PiHoleAdapterProtocol):
         if cached and not cached.is_expired(self.session_buffer_seconds):
             self._session = cached
             return self._session
+        blocked_until = PiHoleAPIAdapter._rate_limited_until.get(self.base_url)
+        if blocked_until and datetime.utcnow() < blocked_until:
+            secs = int((blocked_until - datetime.utcnow()).total_seconds()) + 1
+            raise PiHoleRateLimitError(f"Pi-hole auth rate-limited; cooling down for {secs}s")
         logger.info("Pi-hole: Authenticating...")
 
         try:
@@ -137,8 +142,9 @@ class PiHoleAPIAdapter(PiHoleAdapterProtocol):
             logger.error("Pi-hole authentication failed: Invalid password")
             raise PiHoleAuthError("Invalid Pi-hole password")
         elif response.status_code == 429:
-            logger.error("Pi-hole rate limited during auth")
-            raise PiHoleRateLimitError("Too many authentication attempts. Please wait.")
+            PiHoleAPIAdapter._rate_limited_until[self.base_url] = datetime.utcnow() + timedelta(seconds=65)
+            logger.error("Pi-hole rate limited during auth; cooling down for 65s")
+            raise PiHoleRateLimitError("Too many authentication attempts. Cooling down for 65s.")
         elif response.status_code not in (200, 201):
             logger.error(f"Pi-hole auth failed with status {response.status_code}: {response.text}")
             raise PiHoleAPIError(f"Authentication failed: {response.status_code}")
@@ -166,7 +172,9 @@ class PiHoleAPIAdapter(PiHoleAdapterProtocol):
             created_at=datetime.utcnow()
         )
 
-        logger.info(f"Pi-hole session created, expires in {session.validity}s")
+        PiHoleAPIAdapter._shared_sessions[self.base_url] = session
+        self._session = session
+        logger.info(f"Pi-hole session created and cached, expires in {session.validity}s")
         return session
 
     async def _ensure_session(self) -> PiHoleSession:
@@ -214,6 +222,7 @@ class PiHoleAPIAdapter(PiHoleAdapterProtocol):
             # Handle session expiration - re-auth and retry
             if response.status_code == 401 and _retry_count < self.max_retries:
                 logger.warning("Pi-hole: Session expired, re-authenticating...")
+                PiHoleAPIAdapter._shared_sessions.pop(self.base_url, None)
                 self._session = None  # Force re-auth
                 return await self._request(
                     endpoint, method, params, json_data, _retry_count + 1
