@@ -362,4 +362,22 @@
       animation: none;
     }
   }
+
+  /* Mobile: stack header, let buttons wrap */
+  @media (max-width: 768px) {
+    .header {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.75rem;
+    }
+    .actions {
+      flex-wrap: wrap;
+      width: 100%;
+    }
+    .btn-primary, .btn-secondary {
+      flex: 1;
+      padding: 0.6rem 0.9rem;
+      white-space: nowrap;
+    }
+  }
 </style>
