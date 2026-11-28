@@ -664,4 +664,32 @@
       -webkit-overflow-scrolling: touch;
     }
   }
+
+  @media (max-width: 430px) {
+    .cost-history {
+      padding: 0.85rem !important;
+      min-width: 0 !important;
+      max-width: 100% !important;
+      overflow: hidden !important;
+    }
+    .history-filters {
+      grid-template-columns: 1fr !important;
+    }
+    .history-filters input[type="date"] {
+      width: 100% !important;
+      min-width: 0 !important;
+      max-width: 100% !important;
+      box-sizing: border-box !important;
+    }
+    .history-table {
+      display: block !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      overflow-x: auto !important;
+      -webkit-overflow-scrolling: touch !important;
+    }
+    .history-table table {
+      min-width: 480px;
+    }
+  }
 </style>

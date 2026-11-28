@@ -145,4 +145,18 @@
       box-sizing: border-box;
     }
   }
+
+  @media (max-width: 768px) {
+    :global(.sidebar) {
+      padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+    }
+    :global(.page), :global(.costs-page), :global(.export-page) {
+      padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)) !important;
+    }
+    :global(input:not([type="checkbox"]):not([type="radio"])),
+    :global(select),
+    :global(textarea) {
+      font-size: 16px !important;
+    }
+  }
 </style>
