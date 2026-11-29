@@ -82,6 +82,9 @@ services:
       # Frontend server routes proxy to backend over Docker network
       BACKEND_URL: http://backend:8343
       PUBLIC_FRONTEND_VERSION: ${FRONTEND_VERSION:-1.0.1}
+      PUBLIC_HOSTNAME: ${PUBLIC_HOSTNAME:-}
+    volumes:
+      - /etc/hostname:/etc/host_hostname:ro
     ports:
       - "${FRONTEND_PORT:-5174}:5173"
     depends_on:

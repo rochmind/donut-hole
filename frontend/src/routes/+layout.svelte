@@ -19,7 +19,8 @@
   import PanelLeftClose from 'lucide-svelte/icons/panel-left-close';
   import PanelLeftOpen from 'lucide-svelte/icons/panel-left-open';
 
-  let { children } = $props();
+  let { children, data } = $props();
+  const hostLabel = $derived((data?.hostLabel || env.PUBLIC_HOSTNAME || '').trim());
   let mounted = $state(false);
   let authState = $state({ isAuthenticated: false, loading: true });
   let sidebarCollapsed = $state(false);
@@ -73,9 +74,14 @@
   {#if authState.isAuthenticated}
     <nav class="sidebar" aria-label="Primary navigation">
       <div class="sidebar-top">
-        <a class="logo" href="/" aria-label="Go to dashboard" title="Donut-Hole">
+        <a class="logo" href="/" aria-label="Go to dashboard" title={hostLabel ? `Donut-Hole (${hostLabel})` : 'Donut-Hole'}>
           <span class="logo-icon" aria-hidden="true"></span>
-          <span class="logo-text">Donut-Hole</span>
+          <span class="logo-brand">
+            <span class="logo-text">Donut-Hole</span>
+            {#if hostLabel}
+              <span class="host-pill">{hostLabel}</span>
+            {/if}
+          </span>
         </a>
         <button
           type="button"
@@ -185,5 +191,34 @@
     :global(textarea) {
       font-size: 16px !important;
     }
+  }
+
+  .logo-icon {
+    flex-shrink: 0;
+  }
+  .logo-brand {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.2rem;
+    min-width: 0;
+  }
+  .host-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.08rem 0.45rem;
+    border-radius: 999px;
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: lowercase;
+    background: color-mix(in srgb, var(--color-primary, #2563eb) 14%, transparent);
+    color: var(--color-primary, #2563eb);
+    border: 1px solid color-mix(in srgb, var(--color-primary, #2563eb) 30%, transparent);
+    line-height: 1.2;
+  }
+  :global(.app.sidebar-collapsed) .logo-brand,
+  :global(.app.sidebar-collapsed) .host-pill {
+    display: none;
   }
 </style>
