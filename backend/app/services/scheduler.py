@@ -33,6 +33,10 @@ class SchedulerService:
 
     async def ingest_domains_job(self):
         """Job to ingest domains from Pi-hole and auto-classify."""
+        from app.services.app_settings import is_polling_paused
+        if is_polling_paused():
+            logger.info("Skipping scheduled domain ingestion (polling is paused in Settings)")
+            return
         logger.info("Starting domain ingestion job")
         async with AsyncSessionLocal() as db:
             try:

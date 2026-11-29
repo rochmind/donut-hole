@@ -7,6 +7,7 @@
     pihole_url_2?: string;
     pihole_has_password_2?: boolean;
     pihole_poll_interval: number;
+    pihole_polling_paused?: boolean;
     openai_api_key: string | null;
     anthropic_api_key: string | null;
     ollama_base_url: string;
@@ -20,6 +21,7 @@
   let config: Config | null = $state(null);
   let piholeUrl1 = $state(''); let piholePass1 = $state('');
   let piholeUrl2 = $state(''); let piholePass2 = $state('');
+  let pollingPaused = $state(false);
   let savingPihole = $state(false); let piholeMsg = $state('');
   let ollamaBaseUrl = $state(''); let ollamaModel = $state(''); let embeddingModel = $state('');
   let savingOllama = $state(false); let ollamaMsg = $state('');
@@ -34,7 +36,8 @@
         pihole_url: piholeUrl1,
         pihole_password: piholePass1 || null,
         pihole_url_2: piholeUrl2,
-        pihole_password_2: piholePass2 || null
+        pihole_password_2: piholePass2 || null,
+        pihole_polling_paused: pollingPaused
       });
       if (config) Object.assign(config, u);
       piholeUrl1 = u.pihole_url || '';
@@ -94,6 +97,7 @@
         if (config) {
           piholeUrl1 = config.pihole_url || '';
           piholeUrl2 = config.pihole_url_2 || '';
+          pollingPaused = Boolean(config.pihole_polling_paused);
           ollamaBaseUrl = config.ollama_base_url || '';
           ollamaModel = config.ollama_model || 'qwen2.5:1.5b';
           embeddingModel = config.embedding_model || 'all-minilm:33m';
@@ -126,7 +130,13 @@
 <div class="section"><div class="section-header"><h2>Auto-Decision Rules</h2><button class="btn" onclick={applyRulesNow} disabled={applying}>{applying ? 'Applying...' : 'Run Rules Now'}</button></div>{#if statusMsg}<p class="status">{statusMsg}</p>{/if}<div class="rules-list">{#each rules as rule}
 <div class="rule-row"><label class="toggle"><input type="checkbox" bind:checked={rule.is_active} onchange={() => saveRule(rule)} /><strong>{rule.category}</strong></label><select bind:value={rule.action} onchange={() => saveRule(rule)}><option value="block">Block</option><option value="approve">Allow</option></select><div class="conf-group"><span>Min %</span><input class="conf-input" type="number" min="0" max="100" bind:value={rule.min_confidence} onchange={() => saveRule(rule)} /></div></div>
 {/each}</div></div>
-<div class="section"><div class="section-header"><h2>Pi-hole Configuration (Primary & Secondary)</h2><button class="btn" onclick={savePiholeConfig} disabled={savingPihole}>{savingPihole ? 'Saving...' : 'Save Pi-hole Settings'}</button></div>{#if piholeMsg}<p class="status">{piholeMsg}</p>{/if}<div class="field"><label for="ph1">Pi-hole #1 URL</label><input id="ph1" type="text" bind:value={piholeUrl1} /></div><div class="field"><label for="ph1p">Pi-hole #1 Password</label><input id="ph1p" type="password" placeholder="Leave blank to keep existing" bind:value={piholePass1} /></div><div class="field"><label for="ph2">Pi-hole #2 URL (Optional)</label><input id="ph2" type="text" placeholder="http://192.168.50.3:80" bind:value={piholeUrl2} /></div><div class="field"><label for="ph2p">Pi-hole #2 Password (Optional)</label><input id="ph2p" type="password" placeholder="Leave blank to keep or use #1" bind:value={piholePass2} /></div><div class="field"><label for="poll">Poll Interval</label><input id="poll" type="text" value={`${config.pihole_poll_interval} seconds`} disabled /></div></div>
+<div class="section"><div class="section-header"><h2>Pi-hole Configuration (Primary & Secondary)</h2><button class="btn" onclick={savePiholeConfig} disabled={savingPihole}>{savingPihole ? 'Saving...' : 'Save Pi-hole Settings'}</button></div>{#if piholeMsg}<p class="status">{piholeMsg}</p>{/if}<div class="field"><label for="ph1">Pi-hole #1 URL</label><input id="ph1" type="text" bind:value={piholeUrl1} /></div><div class="field"><label for="ph1p">Pi-hole #1 Password</label><input id="ph1p" type="password" placeholder="Leave blank to keep existing" bind:value={piholePass1} /></div><div class="field"><label for="ph2">Pi-hole #2 URL (Optional)</label><input id="ph2" type="text" placeholder="http://192.168.50.3:80" bind:value={piholeUrl2} /></div><div class="field"><label for="ph2p">Pi-hole #2 Password (Optional)</label><input id="ph2p" type="password" placeholder="Leave blank to keep or use #1" bind:value={piholePass2} /></div><div class="field"><label for="poll">Poll Interval</label><input id="poll" type="text" value={`${config.pihole_poll_interval} seconds`} disabled /></div>
+<div class="field">
+  <label class="toggle" style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;" for="poll-pause">
+    <input id="poll-pause" type="checkbox" style="width:auto;" bind:checked={pollingPaused} />
+    <span>Pause Scheduled Pi-hole Polling (manual scans still work)</span>
+  </label>
+</div></div>
 <div class="section"><div class="section-header"><h2>Ollama & Embedding Configuration</h2><button class="btn" onclick={saveOllamaConfig} disabled={savingOllama}>{savingOllama ? 'Saving...' : 'Save Ollama Settings'}</button></div>{#if ollamaMsg}<p class="status">{ollamaMsg}</p>{/if}<div class="field"><label for="ol-url">Ollama Base URL</label><input id="ol-url" type="text" bind:value={ollamaBaseUrl} /></div><div class="field"><label for="ol-mod">Classification Model</label><input id="ol-mod" type="text" bind:value={ollamaModel} /></div><div class="field"><label for="em-mod">Embedding Model</label><input id="em-mod" type="text" bind:value={embeddingModel} /></div><div class="field"><label for="sim">Similarity Threshold</label><input id="sim" type="text" value={config.vector_similarity_threshold} disabled /></div></div>
   {:else}
     <p>Failed to load configuration</p>

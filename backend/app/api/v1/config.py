@@ -11,6 +11,7 @@ from app.database import get_db
 from app.llm.router import reset_llm_router
 from app.services.app_settings import (
     get_ollama_model,
+    is_polling_paused,
     load_persisted_settings,
     parse_llm_models,
     save_persisted_settings,
@@ -34,6 +35,7 @@ class PiHoleConfigUpdate(BaseModel):
     pihole_password: Optional[str] = None
     pihole_url_2: Optional[str] = None
     pihole_password_2: Optional[str] = None
+    pihole_polling_paused: Optional[bool] = None
 
 
 @router.get("/settings")
@@ -50,6 +52,7 @@ async def get_settings(
         "pihole_url_2": settings.pihole_url_2 or "",
         "pihole_has_password_2": bool(settings.pihole_password_2),
         "pihole_poll_interval": settings.pihole_poll_interval,
+        "pihole_polling_paused": is_polling_paused(),
         "openai_api_key": mask_api_key(settings.openai_api_key, "sk-"),
         "anthropic_api_key": mask_api_key(settings.anthropic_api_key, "sk-ant-"),
         "ollama_base_url": settings.ollama_base_url,
@@ -90,6 +93,11 @@ async def update_pihole_settings(
         db_updates["pihole_password_2"] = ""
         env_updates["PIHOLE_PASSWORD_2"] = ""
 
+    if payload.pihole_polling_paused is not None:
+        paused_str = "true" if payload.pihole_polling_paused else "false"
+        db_updates["pihole_polling_paused"] = paused_str
+        env_updates["PIHOLE_POLLING_PAUSED"] = paused_str
+
     await save_persisted_settings(db, db_updates)
     upsert_env_file(env_updates)
     return {
@@ -97,6 +105,7 @@ async def update_pihole_settings(
         "pihole_has_password": bool(settings.pihole_password),
         "pihole_url_2": settings.pihole_url_2 or "",
         "pihole_has_password_2": bool(settings.pihole_password_2),
+        "pihole_polling_paused": is_polling_paused(),
     }
 
 

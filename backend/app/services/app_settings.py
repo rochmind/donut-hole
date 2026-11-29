@@ -12,6 +12,9 @@ from app.models.app_setting import AppSetting
 
 logger = logging.getLogger(__name__)
 
+def is_polling_paused() -> bool:
+    return str(getattr(settings, 'pihole_polling_paused', os.environ.get('PIHOLE_POLLING_PAUSED', 'false'))).lower() in ('1', 'true', 'yes')
+
 
 def parse_llm_models() -> dict[str, str]:
     """Return settings.llm_models normalized as a mutable dictionary."""
@@ -62,6 +65,10 @@ def apply_setting_to_memory(key: str, value: str) -> None:
     elif key == "pihole_password_2":
         object.__setattr__(settings, "pihole_password_2", value or None)
         os.environ["PIHOLE_PASSWORD_2"] = value
+    elif key == "pihole_polling_paused":
+        paused = str(value).lower() in ("1", "true", "yes")
+        object.__setattr__(settings, "pihole_polling_paused", paused)
+        os.environ["PIHOLE_POLLING_PAUSED"] = "true" if paused else "false"
 
 
 async def save_persisted_settings(db: AsyncSession, updates: dict[str, str]) -> None:
