@@ -162,6 +162,30 @@
         })
       : []
   );
+
+  function getTotalDeviceQueries(devices: any[]): number {
+    return (devices ?? []).reduce((sum, d) => sum + (d.query_count || 0), 0);
+  }
+
+  function getDeviceSharePct(device: any, statsObj: any): number {
+    const denom = statsObj?.total_requests || getTotalDeviceQueries(statsObj?.top_devices) || 1;
+    return Math.round(((device?.query_count || 0) / denom) * 100);
+  }
+
+  function getDeviceBarWidth(device: any, devices: any[]): number {
+    const maxQ = Math.max(...(devices ?? []).map((d) => d.query_count || 0), 1);
+    return Math.max(4, Math.round(((device?.query_count || 0) / maxQ) * 100));
+  }
+
+  function getDeviceTypeLabel(name: string): string {
+    if (!name) return "LAN Host";
+    if (name.includes(":")) return "IPv6 Client";
+    const parts = name.split(".");
+    if (parts.length === 4 && parts.every((p) => p !== "" && !isNaN(Number(p)))) {
+      return "IPv4 Client";
+    }
+    return "LAN Host";
+  }
 </script>
 
 <svelte:head>
@@ -299,25 +323,46 @@
 
     {#if stats.top_devices?.length > 0}
       <div class="devices-card" class:dimmed={scanning || analyzing}>
-        <h2>Top Devices</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>Device</th>
-              <th>Queries</th>
-              <th>Unique Domains</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each stats.top_devices as device}
-              <tr>
-                <td>{device.device_name}</td>
-                <td>{device.query_count}</td>
-                <td>{device.unique_domains}</td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
+        <div class="devices-card-header">
+          <div>
+            <h2>Top Devices</h2>
+            <p class="devices-subtitle">DNS activity across {stats.top_devices.length} active LAN {stats.top_devices.length === 1 ? "device" : "devices"}</p>
+          </div>
+          <span class="devices-total-pill">{getTotalDeviceQueries(stats.top_devices).toLocaleString()} queries</span>
+        </div>
+
+        <div class="devices-list">
+          {#each stats.top_devices as device, idx (device.device_name)}
+            <div class="device-row">
+              <div class="device-row-main">
+                <div class="device-identity">
+                  <span class="device-rank" class:top-1={idx === 0} class:top-2={idx === 1} class:top-3={idx === 2}>
+                    #{idx + 1}
+                  </span>
+                  <div class="device-title-group">
+                    <span class="device-hostname" title={device.device_name}>{device.device_name}</span>
+                    <span class="device-type-tag">{getDeviceTypeLabel(device.device_name)}</span>
+                  </div>
+                </div>
+
+                <div class="device-metrics">
+                  <div class="device-metric">
+                    <span class="metric-value">{(device.query_count || 0).toLocaleString()}</span>
+                    <span class="metric-label">queries ({getDeviceSharePct(device, stats)}%)</span>
+                  </div>
+                  <div class="device-metric">
+                    <span class="metric-value">{(device.unique_domains || 0).toLocaleString()}</span>
+                    <span class="metric-label">{device.unique_domains === 1 ? "domain" : "domains"}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="device-bar-track" aria-hidden="true">
+                <div class="device-bar-fill" style:width={`${getDeviceBarWidth(device, stats.top_devices)}%`}></div>
+              </div>
+            </div>
+          {/each}
+        </div>
       </div>
     {/if}
   {/if}
@@ -600,5 +645,160 @@
   }
   .sort-toggle-btn:hover {
     background: var(--color-surface-muted);
+  }
+
+  .devices-card-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+  .devices-card-header h2 {
+    margin: 0;
+  }
+  .devices-subtitle {
+    margin: 0.2rem 0 0;
+    font-size: 0.8rem;
+    color: var(--color-muted);
+  }
+  .devices-total-pill {
+    padding: 0.25rem 0.65rem;
+    border-radius: 9999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    background: var(--color-surface-muted);
+    border: 1px solid var(--color-border);
+    color: var(--color-fg);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .devices-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+  .device-row {
+    padding: 0.75rem 0.9rem;
+    border-radius: 10px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface-muted);
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    transition: border-color 0.15s ease, transform 0.15s ease;
+  }
+  .device-row:hover {
+    border-color: var(--color-primary);
+  }
+  .device-row-main {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .device-identity {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-width: 0;
+  }
+  .device-rank {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.85rem;
+    height: 1.65rem;
+    padding: 0 0.4rem;
+    border-radius: 6px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    color: var(--color-muted);
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .device-rank.top-1 {
+    background: rgba(245, 158, 11, 0.16);
+    border-color: rgba(245, 158, 11, 0.45);
+    color: #f59e0b;
+  }
+  .device-rank.top-2 {
+    background: rgba(148, 163, 184, 0.18);
+    border-color: rgba(148, 163, 184, 0.45);
+    color: #94a3b8;
+  }
+  .device-rank.top-3 {
+    background: rgba(217, 119, 6, 0.16);
+    border-color: rgba(217, 119, 6, 0.4);
+    color: #d97706;
+  }
+  .device-title-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 0;
+  }
+  .device-hostname {
+    font-weight: 600;
+    font-size: 0.92rem;
+    color: var(--color-fg);
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  .device-type-tag {
+    font-size: 0.72rem;
+    color: var(--color-muted);
+  }
+  .device-metrics {
+    display: flex;
+    align-items: center;
+    gap: 1.15rem;
+    flex-shrink: 0;
+  }
+  .device-metric {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    font-variant-numeric: tabular-nums;
+  }
+  .metric-value {
+    font-weight: 700;
+    font-size: 0.92rem;
+    color: var(--color-fg);
+  }
+  .metric-label {
+    font-size: 0.72rem;
+    color: var(--color-muted);
+  }
+  .device-bar-track {
+    width: 100%;
+    height: 5px;
+    border-radius: 9999px;
+    background: var(--color-surface);
+    overflow: hidden;
+  }
+  .device-bar-fill {
+    height: 100%;
+    border-radius: 9999px;
+    background: linear-gradient(90deg, var(--color-primary, #6366f1), #818cf8);
+    transition: width 0.3s ease;
+  }
+  @media (max-width: 640px) {
+    .device-row-main {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.5rem;
+    }
+    .device-metrics {
+      justify-content: space-between;
+      padding-left: 2.5rem;
+    }
+    .device-metric {
+      flex-direction: row;
+      align-items: baseline;
+      gap: 0.35rem;
+    }
   }
 </style>
