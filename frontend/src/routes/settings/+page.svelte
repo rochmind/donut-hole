@@ -1,5 +1,6 @@
 <script lang="ts">
   import { api } from '$lib/api/client';
+  import ThemeToggle from '$lib/components/ThemeToggle.svelte';
 
   interface Config {
     pihole_url: string;
@@ -137,6 +138,10 @@
     <span>Pause Scheduled Pi-hole Polling (manual scans still work)</span>
   </label>
 </div></div>
+<div class="section">
+  <div class="section-header"><h2>Display Theme</h2></div>
+  <div class="settings-theme-wrap"><ThemeToggle /></div>
+</div>
 <div class="section"><div class="section-header"><h2>Ollama & Embedding Configuration</h2><button class="btn" onclick={saveOllamaConfig} disabled={savingOllama}>{savingOllama ? 'Saving...' : 'Save Ollama Settings'}</button></div>{#if ollamaMsg}<p class="status">{ollamaMsg}</p>{/if}<div class="field"><label for="ol-url">Ollama Base URL</label><input id="ol-url" type="text" bind:value={ollamaBaseUrl} /></div><div class="field"><label for="ol-mod">Classification Model</label><input id="ol-mod" type="text" bind:value={ollamaModel} /></div><div class="field"><label for="em-mod">Embedding Model</label><input id="em-mod" type="text" bind:value={embeddingModel} /></div><div class="field"><label for="sim">Similarity Threshold</label><input id="sim" type="text" value={config.vector_similarity_threshold} disabled /></div></div>
   {:else}
     <p>Failed to load configuration</p>
@@ -268,5 +273,19 @@
       min-height: 44px;
       font-size: 0.95rem;
     }
+  }
+
+  .settings-theme-wrap {
+    max-width: 240px;
+  }
+  .settings-theme-wrap :global(.theme-menu) {
+    bottom: auto;
+    top: calc(100% + 0.35rem);
+  }
+  .settings-theme-wrap :global(.chevron) {
+    transform: rotate(180deg);
+  }
+  .settings-theme-wrap :global(.chevron.rotated) {
+    transform: rotate(0deg);
   }
 </style>

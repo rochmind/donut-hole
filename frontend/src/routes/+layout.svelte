@@ -21,6 +21,7 @@
 
   let { children, data } = $props();
   const hostLabel = $derived((data?.hostLabel || env.PUBLIC_HOSTNAME || '').trim());
+  const appVersion = $derived((env.PUBLIC_FRONTEND_VERSION || '1.0.1').replace(/^v/, ''));
   let mounted = $state(false);
   let authState = $state({ isAuthenticated: false, loading: true });
   let sidebarCollapsed = $state(false);
@@ -81,6 +82,7 @@
             {#if hostLabel}
               <span class="host-pill">{hostLabel}</span>
             {/if}
+            <span class="brand-version">v{appVersion}</span>
           </span>
         </a>
         <button
@@ -103,19 +105,14 @@
         <li><button title="Export" onclick={() => window.location.href = '/export'}><Download size={18} aria-hidden="true" /> <span class="nav-label">Export</span></button></li>
         <li><button title="Costs" onclick={() => window.location.href = '/costs'}><Coins size={18} aria-hidden="true" /> <span class="nav-label">Costs</span></button></li>
         <li><button title="Settings" onclick={() => window.location.href = '/settings'}><Settings size={18} aria-hidden="true" /> <span class="nav-label">Settings</span></button></li>
+        <li class="nav-divider" aria-hidden="true"></li>
+        <li class="sidebar-theme"><ThemeToggle /></li>
+        <li><button class="logout" title="Logout" onclick={() => auth.logout()}><LogOut size={18} aria-hidden="true" /> <span class="nav-label">Logout</span></button></li>
       </ul>
-      <div class="sidebar-footer">
-        <button class="logout" title="Logout" onclick={() => auth.logout()}><LogOut size={18} aria-hidden="true" /> <span class="nav-label">Logout</span></button>
-      </div>
     </nav>
   {/if}
   
   <main id="main-content" tabindex="-1" class="main" class:full-width={!authState.isAuthenticated}>
-    {#if authState.isAuthenticated}
-      <header>
-        <ThemeToggle />
-      </header>
-    {/if}
     {@render children()}
     
     <!-- Global notification mounts -->
@@ -124,15 +121,7 @@
       <Snackbar toaster={snackbarToaster} />
     {/if}
     
-    <footer class="app-footer">
-      <div class="footer-brand">
-        <span class="logo-icon" aria-hidden="true"></span>
-        <span>Donut-Hole</span>
-      </div>
-      <div class="footer-meta">
-        <span class="version">v1.0.1</span>
-      </div>
-    </footer>
+
   </main>
 </div>
 
@@ -220,5 +209,72 @@
   :global(.app.sidebar-collapsed) .logo-brand,
   :global(.app.sidebar-collapsed) .host-pill {
     display: none;
+  }
+
+  .sidebar-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .sidebar-theme {
+    display: flex;
+    align-items: center;
+  }
+  :global(.app.sidebar-collapsed) .sidebar-theme :global(.theme-label),
+  :global(.app.sidebar-collapsed) .sidebar-theme :global(span) {
+    display: none;
+  }
+  .app-footer {
+    justify-content: flex-end;
+  }
+  @media (max-width: 768px) {
+    .sidebar-theme {
+      display: flex;
+      align-items: center;
+    }
+    .sidebar-theme :global(.trigger-label),
+    .sidebar-theme :global(.chevron) {
+      display: none;
+    }
+    .sidebar-theme :global(.theme-trigger) {
+      padding: 0.45rem;
+      justify-content: center;
+    }
+    .sidebar-theme :global(.theme-menu) {
+      top: auto;
+      bottom: calc(100% + 0.45rem);
+      left: auto;
+      right: 0;
+    }
+  }
+
+  .nav-divider {
+    height: 1px;
+    background: var(--color-border);
+    margin: 0.4rem 0.25rem;
+    list-style: none;
+  }
+  .sidebar-theme :global(.theme-menu) {
+    bottom: auto;
+    top: calc(100% + 0.35rem);
+  }
+  .sidebar-theme :global(.chevron) {
+    transform: rotate(180deg);
+  }
+  .sidebar-theme :global(.chevron.rotated) {
+    transform: rotate(0deg);
+  }
+  @media (max-width: 768px) {
+    .nav-divider {
+      display: none;
+    }
+  }
+
+  .brand-version {
+    font-size: 0.65rem;
+    font-weight: 500;
+    color: var(--color-muted);
+    line-height: 1.1;
+    padding-left: 0.1rem;
   }
 </style>
