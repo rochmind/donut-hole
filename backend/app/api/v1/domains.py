@@ -527,3 +527,59 @@ async def create_decision(
         await db.commit()
         await db.refresh(domain)
         return DecisionResponse.model_validate(domain.decision)
+
+
+@router.patch("/{domain_id}/classification", response_model=ClassificationResponse)
+async def update_domain_classification(
+    domain_id: UUID,
+    payload: dict,
+    db: AsyncSession = Depends(get_db),
+    user: str = Depends(get_current_user),
+):
+    """Manually override or set a domain classification category."""
+    from sqlalchemy.orm import selectinload
+
+    raw_category = (payload.get("category") or "").strip()
+    if not raw_category:
+        raise HTTPException(status_code=422, detail="Category is required")
+
+    normalized = normalize_category(raw_category)
+    result = await db.execute(
+        select(Domain).options(selectinload(Domain.classification)).where(Domain.id == domain_id)
+    )
+    domain = result.scalar_one_or_none()
+    if not domain:
+        raise HTTPException(status_code=404, detail="Domain not found")
+
+    if domain.classification:
+        domain.classification.category = normalized
+        domain.classification.confidence = 100
+        domain.classification.reasoning = "Manually categorized by user"
+        domain.classification.llm_provider = "manual"
+        domain.classification.llm_model = "user"
+    else:
+        domain.classification = Classification(
+            domain_id=domain_id,
+            category=normalized,
+            confidence=100,
+            reasoning="Manually categorized by user",
+            llm_provider="manual",
+            llm_model="user",
+        )
+        db.add(domain.classification)
+
+    await db.commit()
+    await db.refresh(domain.classification)
+    return ClassificationResponse.model_validate(
+        {
+            "id": domain.classification.id,
+            "domain_id": domain.classification.domain_id,
+            "category": normalized,
+            "confidence": domain.classification.confidence,
+            "reasoning": domain.classification.reasoning,
+            "llm_provider": domain.classification.llm_provider,
+            "llm_model": domain.classification.llm_model,
+            "created_at": domain.classification.created_at,
+            "updated_at": getattr(domain.classification, "updated_at", None),
+        }
+    )

@@ -172,6 +172,42 @@ $effect(() => {
     }
   });
 
+const CATEGORY_OPTIONS = [
+  'Legitimate',
+  'Trackers',
+  'Ads',
+  'Local',
+  'DNS-SD',
+  'Malicious',
+  'Phishing',
+  'Ambiguous'
+];
+
+let updatingCategory = $state(false);
+
+async function handleCategoryChange(event: Event) {
+  const selectEl = event.currentTarget as HTMLSelectElement;
+  const newCategory = selectEl.value;
+  if (!domain?.id || !newCategory || newCategory === domain.classification?.category) {
+    return;
+  }
+  updatingCategory = true;
+  try {
+    const updated = await api.updateClassification(domain.id, newCategory);
+    domain.classification = {
+      ...(domain.classification ?? {}),
+      ...updated
+    };
+    if (detail) {
+      detail = await api.getDomain(domain.id);
+    }
+  } catch (error) {
+    console.error('Failed to update category:', error);
+  } finally {
+    updatingCategory = false;
+  }
+}
+
 function handleClassify() {
     onClassify?.(domain?.id);
   }
@@ -321,10 +357,21 @@ function aggregateDomainCosts(history: any) {
               {#if domain.classification}
                 <dl>
                   <dt>Category</dt>
-                  <dd>
+                  <dd class="category-edit-row">
                     <span class={`category-badge category-${domain.classification.category.toLowerCase()}`}>
                       {domain.classification.category}
                     </span>
+                    <select
+                      class="category-select"
+                      aria-label="Change classification category"
+                      value={domain.classification.category}
+                      disabled={updatingCategory}
+                      onchange={handleCategoryChange}
+                    >
+                      {#each CATEGORY_OPTIONS as cat}
+                        <option value={cat}>{cat}</option>
+                      {/each}
+                    </select>
                   </dd>
                   <dt>Confidence</dt>
                   <dd>
@@ -716,6 +763,28 @@ function aggregateDomainCosts(history: any) {
     font-size: 0.9rem;
     color: var(--color-fg);
     overflow-wrap: anywhere;
+  }
+
+  .category-edit-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .category-select {
+    padding: 0.2rem 0.5rem;
+    font-size: 0.8rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-fg);
+    cursor: pointer;
+  }
+
+  .category-select:disabled {
+    opacity: 0.6;
+    cursor: wait;
   }
 
   .category-badge {

@@ -134,6 +134,13 @@ class ApiClient {
     return this.request<any>(`/domains/${id}/classify`, { method: 'POST' });
   }
 
+  async updateClassification(id: string, category: string) {
+    return this.request<any>(`/domains/${id}/classification`, {
+      method: 'PATCH',
+      body: JSON.stringify({ category }),
+    });
+  }
+
   async setDecision(domainId: string, action: string): Promise<any | null> {
     return this.request<any>(`/domains/${domainId}/decision`, {
       method: 'POST',
