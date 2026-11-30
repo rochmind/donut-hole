@@ -2,9 +2,12 @@
 set -euo pipefail
 
 if [ -f .env ]; then
-  set -a
-  source .env
-  set +a
+  while IFS="=" read -r key val; do
+    [[ -z "$key" || "$key" =~ ^# ]] && continue
+    val="${val#'}"; val="${val%'}"
+    val="${val#\"}"; val="${val%\"}"
+    export "$key=$val"
+  done < .env
 fi
 
 : "${PROD_HOST:?Set PROD_HOST in .env (or pass PROD_HOST=<host> ./scripts/reset-dev-replication.sh)}"
