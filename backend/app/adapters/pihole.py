@@ -285,9 +285,14 @@ class PiHoleAPIAdapter(PiHoleAdapterProtocol):
         queries = data.get("queries", data.get("data", []))
         logger.info(f"Pi-hole: Found {len(queries)} queries, processing domains...")
 
+        ALLOWED_STATUSES = {"FORWARDED", "CACHE", "CACHE_STALE", "RETRIED", "RETRIED_DNSSEC"}
+
         for query in queries:
             # Handle both dict and array formats for backward compatibility
             if isinstance(query, dict):
+                status = query.get("status")
+                if status and status not in ALLOWED_STATUSES:
+                    continue
                 # Pi-hole v6 format: objects
                 domain = query.get("domain")
                 timestamp = query.get("time")
