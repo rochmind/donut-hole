@@ -145,9 +145,7 @@ class DomainIngestionService:
         ingested_count = 0
         pending_device_queries: dict[tuple, DeviceQueries] = {}
         for idx, adp in enumerate(self._get_adapters(), start=1):
-            devices = await adp.get_devices()
-            for device in devices:
-                device_domains = await adp.get_device_domains(device)
+            for device_domains in [await adp.get_all_device_domains()]:
 
                 for device_info in device_domains:
                     # Find the domain in our database
@@ -174,7 +172,7 @@ class DomainIngestionService:
                     existing = result.scalar_one_or_none()
 
                     if existing:
-                        existing.query_count = existing.query_count + device_info.query_count
+                        existing.query_count = max(existing.query_count, device_info.query_count)
                         existing.last_seen = device_info.last_seen
                     else:
                         device_query = DeviceQueries(

@@ -347,41 +347,75 @@ class PiHoleAPIAdapter(PiHoleAdapterProtocol):
         else:
             return [d for d in all_domains if d.domain in blocked_domains]
 
-    async def get_devices(self) -> list[str]:
-        """Get all devices from Pi-hole."""
+    async def get_all_device_domains(self, limit: int = 100000) -> list[DeviceInfo]:
+        """Get all (device, domain) query counts in a single Pi-hole /api/queries call."""
+        ALLOWED_STATUSES = {"FORWARDED", "CACHE", "CACHE_STALE", "RETRIED", "RETRIED_DNSSEC"}
         try:
-            data = await self._request("clients")
-            clients = data.get("data", [])
-            return [client.get("name", client.get("ip")) for client in clients]
-        except PiHoleError:
-            return []
+            from_time = datetime.now() - timedelta(days=7)
+            until_time = datetime.now()
+            params = {
+                "from": int(from_time.timestamp()),
+                "until": int(until_time.timestamp()),
+                "limit": limit,
+            }
+            data = await self._request("queries", params=params)
+            device_domains: dict[tuple[str, str], dict] = {}
 
-    async def get_device_domains(self, device: str) -> list[DeviceInfo]:
-        """Get domains queried by a specific device."""
-        try:
-            data = await self._request(f"queries?client={device}")
-            device_domains = {}
-
-            for query in data.get("data", []):
-                if len(query) >= 5:
+            for query in data.get("queries", data.get("data", [])):
+                if isinstance(query, dict):
+                    status = query.get("status")
+                    if status and status not in ALLOWED_STATUSES:
+                        continue
+                    domain = query.get("domain")
+                    timestamp = query.get("time")
+                    client_info = query.get("client")
+                    if isinstance(client_info, dict):
+                        device = client_info.get("name") or client_info.get("ip")
+                    else:
+                        device = str(client_info) if client_info else None
+                elif len(query) >= 6:
                     domain = query[4]
                     timestamp = query[1]
+                    device = str(query[5]) if query[5] else None
+                else:
+                    continue
 
-                    if domain not in device_domains:
-                        device_domains[domain] = {
-                            "device_name": device,
-                            "domain": domain,
-                            "query_count": 1,
-                            "first_seen": datetime.fromtimestamp(timestamp),
-                            "last_seen": datetime.fromtimestamp(timestamp),
-                        }
-                    else:
-                        device_domains[domain]["query_count"] += 1
-                        device_domains[domain]["last_seen"] = datetime.fromtimestamp(timestamp)
+                if not domain or not device:
+                    continue
+
+                try:
+                    timestamp = float(timestamp) if timestamp else 0
+                except (ValueError, TypeError):
+                    timestamp = 0
+
+                key = (device, domain)
+                dt = datetime.fromtimestamp(timestamp)
+                if key not in device_domains:
+                    device_domains[key] = {
+                        "device_name": device,
+                        "domain": domain,
+                        "query_count": 1,
+                        "first_seen": dt,
+                        "last_seen": dt,
+                    }
+                else:
+                    device_domains[key]["query_count"] += 1
+                    if dt > device_domains[key]["last_seen"]:
+                        device_domains[key]["last_seen"] = dt
 
             return [DeviceInfo(**info) for info in device_domains.values()]
         except PiHoleError:
             return []
+
+    async def get_devices(self) -> list[str]:
+        """Get all unique devices from recent Pi-hole queries."""
+        items = await self.get_all_device_domains()
+        return sorted({item.device_name for item in items})
+
+    async def get_device_domains(self, device: str) -> list[DeviceInfo]:
+        """Get domains queried by a specific device."""
+        items = await self.get_all_device_domains()
+        return [item for item in items if item.device_name == device]
 
     async def get_query_timeline(self, domain: str, period: str = "day") -> list[dict]:
         """Get query timeline for a domain."""

@@ -441,7 +441,7 @@ function aggregateDomainCosts(history: any) {
                     aria-controls="accordion-similar"
                     onclick={() => toggleSection('similar')}
                   >
-                    <span class="accordion-title">Similar domains</span>
+                    <span class="accordion-title">Similar domains <span class="accordion-count">({detail?.similar_domains?.length ?? 0})</span></span>
                     <span class="accordion-icon" class:expanded={isSectionOpen('similar')}>&#x25B8;</span>
                   </button>
 
@@ -477,7 +477,7 @@ function aggregateDomainCosts(history: any) {
                     aria-controls="accordion-devices"
                     onclick={() => toggleSection('devices')}
                   >
-                    <span class="accordion-title">Device activity</span>
+                    <span class="accordion-title">Device activity <span class="accordion-count">({detail?.device_queries?.length ?? 0})</span></span>
                     <span class="accordion-icon" class:expanded={isSectionOpen('devices')}>&#x25B8;</span>
                   </button>
 
@@ -641,10 +641,10 @@ function aggregateDomainCosts(history: any) {
   }
 
   .content {
-    padding: 1.5rem 2rem;
+    padding: 1.15rem 1.75rem;
     display: flex;
     flex-direction: column;
-    gap: 1.25rem;
+    gap: 0.9rem;
     flex: 1;
     min-height: 0;
     overflow: hidden;
@@ -652,10 +652,24 @@ function aggregateDomainCosts(history: any) {
   }
 
   .fixed-details {
-    display: flex;
-    flex-direction: column;
-    gap: 1.25rem;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem 1.5rem;
     flex: 0 0 auto;
+  }
+
+  .fixed-details > section:last-child {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--color-border);
+  }
+
+  .fixed-details > section:last-child > h3 {
+    width: 100%;
   }
 
   .accordion-scroll-area {
@@ -665,19 +679,19 @@ function aggregateDomainCosts(history: any) {
     overflow-x: hidden;
     overscroll-behavior: contain;
     flex: 1;
-    min-height: 0;
+    min-height: 180px;
     scrollbar-gutter: stable;
   }
 
   section {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: 0.45rem;
   }
 
   h3 {
     margin: 0;
-    font-size: 0.8rem;
+    font-size: 0.75rem;
     font-weight: 600;
     letter-spacing: 0.04em;
     text-transform: uppercase;
@@ -686,21 +700,22 @@ function aggregateDomainCosts(history: any) {
 
   dl {
     display: grid;
-    grid-template-columns: 130px 1fr;
-    gap: 0.5rem;
+    grid-template-columns: 115px 1fr;
+    gap: 0.35rem 0.5rem;
     margin: 0;
   }
 
   dt {
-    font-size: 0.9rem;
+    font-size: 0.85rem;
     color: var(--color-muted);
     font-weight: 600;
   }
 
   dd {
     margin: 0;
-    font-size: 0.95rem;
+    font-size: 0.9rem;
     color: var(--color-fg);
+    overflow-wrap: anywhere;
   }
 
   .category-badge {
@@ -872,9 +887,34 @@ function aggregateDomainCosts(history: any) {
     gap: 0.25rem;
   }
 
+  .enriched-wrapper {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .enriched-wrapper .accordion-section {
+    padding: 0.25rem 0.75rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+  }
+
+  .enriched-wrapper .accordion-panel {
+    padding-bottom: 0.75rem;
+  }
+
+  .accordion-count {
+    font-weight: 500;
+    color: var(--color-muted);
+    font-size: 0.85em;
+  }
+
   .similar-name {
     font-weight: 600;
     color: var(--color-fg);
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
 
   .similar-meta {
@@ -908,6 +948,8 @@ function aggregateDomainCosts(history: any) {
     margin: 0;
     font-weight: 600;
     color: var(--color-fg);
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
 
   .device-count {
@@ -983,16 +1025,59 @@ function aggregateDomainCosts(history: any) {
 
   @media (max-width: 640px) {
     :global([data-scope='dialog'][data-part='positioner'].domain-detail-positioner) {
-      padding: 0.75rem;
+      padding: 0.5rem;
+    }
+
+    header {
+      padding: 0.85rem 1rem;
     }
 
     .content {
-      padding: 1rem;
+      padding: 0.85rem 1rem calc(1.5rem + env(safe-area-inset-bottom, 0px));
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .fixed-details {
+      grid-template-columns: 1fr;
+      gap: 0.75rem;
+    }
+
+    .fixed-details > section:last-child {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .fixed-details .actions {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      width: 100%;
+    }
+
+    .accordion-scroll-area {
+      overflow: visible;
+      flex: none;
+      min-height: 0;
+    }
+
+    dl {
+      grid-template-columns: 105px 1fr;
+      gap: 0.3rem 0.5rem;
+    }
+
+    .device-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .accordion-trigger {
+      height: 3rem;
+      min-height: 3rem;
+      max-height: 3rem;
     }
 
     .domain-detail-dialog {
-      height: calc(100vh - 1.5rem);
-      max-height: calc(100vh - 1.5rem);
+      height: calc(100dvh - 1rem);
+      max-height: calc(100dvh - 1rem);
     }
 
     .accordion-title {
