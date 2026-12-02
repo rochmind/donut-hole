@@ -18,6 +18,7 @@ from app.models.decision import Decision
 from app.models.domain import Domain
 from app.schemas.domain import (
     DeviceQueryRow,
+    DomainBulkCategory,
     DomainBulkDecision,
     DomainBulkDecisionResponse,
     DomainList,
@@ -355,6 +356,60 @@ async def bulk_decision(
             else:
                 new_decision = Decision(domain_id=domain.id, action=normalized_action)
                 db.add(new_decision)
+
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
+
+    return DomainBulkDecisionResponse(updated=len(domains))
+
+
+@router.post("/bulk-category", response_model=DomainBulkDecisionResponse)
+async def bulk_category(
+    payload: DomainBulkCategory,
+    db: AsyncSession = Depends(get_db),
+    user: str = Depends(get_current_user),
+):
+    """Apply category to multiple domains."""
+    raw_category = payload.category.strip()
+    if not raw_category:
+        raise HTTPException(status_code=422, detail="Category is required")
+
+    normalized = normalize_category(raw_category)
+    unique_ids = set(payload.domain_ids)
+
+    result = await db.execute(
+        select(Domain).options(selectinload(Domain.classification)).where(Domain.id.in_(unique_ids))
+    )
+    domains = result.scalars().all()
+
+    if len(domains) != len(unique_ids):
+        found_ids = {domain.id for domain in domains}
+        missing = sorted(str(domain_id) for domain_id in unique_ids - found_ids)
+        raise HTTPException(
+            status_code=404,
+            detail=f"Domains not found: {', '.join(missing)}",
+        )
+
+    try:
+        for domain in domains:
+            if domain.classification:
+                domain.classification.category = normalized
+                domain.classification.confidence = 100
+                domain.classification.reasoning = "Manually categorized by user"
+                domain.classification.llm_provider = "manual"
+                domain.classification.llm_model = "user"
+            else:
+                domain.classification = Classification(
+                    domain_id=domain.id,
+                    category=normalized,
+                    confidence=100,
+                    reasoning="Manually categorized by user",
+                    llm_provider="manual",
+                    llm_model="user",
+                )
+                db.add(domain.classification)
 
         await db.commit()
     except Exception:

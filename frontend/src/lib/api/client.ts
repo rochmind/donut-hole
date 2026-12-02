@@ -155,6 +155,13 @@ class ApiClient {
     });
   }
 
+  async bulkCategory(domainIds: string[], category: string) {
+    return this.request<any>('/domains/bulk-category', {
+      method: 'POST',
+      body: JSON.stringify({ domain_ids: domainIds, category }),
+    });
+  }
+
   // Stats
   async getStats() {
     return this.request<any>('/stats');

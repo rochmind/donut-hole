@@ -7,7 +7,18 @@
   import { onDestroy, onMount } from 'svelte';
   import { show } from '$lib/utils/toast';
 
-  type BulkAction = 'block' | 'allow';
+  const CATEGORY_OPTIONS = [
+    'Legitimate',
+    'Trackers',
+    'Ads',
+    'Local',
+    'DNS-SD',
+    'Malicious',
+    'Phishing',
+    'Ambiguous'
+  ];
+
+  type BulkAction = 'block' | 'allow' | 'category';
   type BulkProgressState = {
     total: number;
     processed: number;
@@ -36,13 +47,15 @@
     error?: string;
     onAction?: (
       action: BulkAction,
-      progress?: (state: BulkProgressState) => void
+      progress?: (state: BulkProgressState) => void,
+      category?: string
     ) => Promise<BulkActionSummary | void>;
     onClear?: () => void;
   }>();
 
   let confirmOpen = $state(false);
   let pendingAction = $state<BulkAction | null>(null);
+  let selectedCategory = $state(CATEGORY_OPTIONS[0]);
   let progressState = $state<BulkProgressState | null>(null);
   let progressClearTimer: number | null = null;
   const progressPercent = $derived(
@@ -74,7 +87,11 @@
       progressClearTimer = null;
     }
     try {
-      const result = await onAction?.(action, updateProgress);
+      const result = await onAction?.(
+        action,
+        updateProgress,
+        action === 'category' ? selectedCategory : undefined
+      );
       if (result) {
         const failureNote = result.failure ? ' Failed entries remain selected for retry.' : '';
         const summaryMessage = result.message ??
@@ -112,7 +129,9 @@
       ? ''
       : pendingAction === 'block'
       ? 'block'
-      : 'allow'
+      : pendingAction === 'allow'
+      ? 'allow'
+      : `set category to "${selectedCategory}" for`
   );
 
   $effect(() => {
@@ -148,6 +167,12 @@
       <div class="actions">
         <button type="button" class="btn btn-danger" onclick={() => openConfirm('block')} disabled={loading}>Block All</button>
         <button type="button" class="btn btn-success" onclick={() => openConfirm('allow')} disabled={loading}>Allow All</button>
+        <select bind:value={selectedCategory} aria-label="Bulk category" disabled={loading}>
+          {#each CATEGORY_OPTIONS as cat}
+            <option value={cat}>{cat}</option>
+          {/each}
+        </select>
+        <button type="button" class="btn btn-secondary" onclick={() => openConfirm('category')} disabled={loading}>Set Category</button>
         <button type="button" class="btn btn-secondary" onclick={clearSelection} disabled={loading}>Clear</button>
     </div>
     {#if error}

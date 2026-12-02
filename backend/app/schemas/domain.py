@@ -113,3 +113,10 @@ class DomainBulkDecisionResponse(BaseModel):
     """Response for bulk decision operation."""
 
     updated: int
+
+
+class DomainBulkCategory(BaseModel):
+    """Schema for bulk domain category update."""
+
+    domain_ids: list[UUID] = Field(..., min_items=1)
+    category: str = Field(..., min_length=1)

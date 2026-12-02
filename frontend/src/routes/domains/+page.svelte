@@ -223,8 +223,9 @@
   };
 
   async function handleBulkAction(
-    action: 'block' | 'allow',
-    progressCallback?: (state: BulkProgressState) => void
+    action: 'block' | 'allow' | 'category',
+    progressCallback?: (state: BulkProgressState) => void,
+    category?: string
   ) {
     const chunkSize = 10;
     const domainIds = [...selected];
@@ -252,7 +253,11 @@
       for (let i = 0; i < domainIds.length; i += chunkSize) {
         const chunk = domainIds.slice(i, i + chunkSize);
         try {
-          await api.bulkDecision(chunk, action);
+          if (action === 'category') {
+            await api.bulkCategory(chunk, category ?? '');
+          } else {
+            await api.bulkDecision(chunk, action);
+          }
           success += chunk.length;
         } catch (chunkError) {
           console.error('Failed to apply bulk action chunk', chunkError);
