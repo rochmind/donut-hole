@@ -16,15 +16,7 @@ DEV_USER="${DEV_USER:-donuthole}"
 SUB_NAME="${SUB_NAME:-donuthole_dev_sub}"
 
 echo "==> Dropping logical replication subscription '$SUB_NAME' if it exists..."
-docker exec "$DEV_CONTAINER" psql -U "$DEV_USER" -d "$DEV_DB" -c "
-DO \$\$
-BEGIN
-  IF EXISTS (SELECT 1 FROM pg_subscription WHERE subname = '$SUB_NAME') THEN
-    EXECUTE 'ALTER SUBSCRIPTION $SUB_NAME DISABLE';
-    EXECUTE 'DROP SUBSCRIPTION $SUB_NAME';
-  END IF;
-END
-\$\$;"
+docker exec "$DEV_CONTAINER" psql -U "$DEV_USER" -d "$DEV_DB" -c "DROP SUBSCRIPTION IF EXISTS $SUB_NAME;"
 
 echo "==> Dumping prod database ($PROD_HOST:$PROD_PORT/$PROD_DB) and restoring into dev..."
 docker exec -e PGPASSWORD="$PROD_PASSWORD" "$DEV_CONTAINER" bash -c "
