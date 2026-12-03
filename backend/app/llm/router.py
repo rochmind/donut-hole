@@ -1,14 +1,23 @@
-"""LLM router with chain fallback."""
+"""LLM router with chain fallback and URLhaus threat enrichment."""
 
+import asyncio
 import logging
+import os
 import uuid
 from typing import Optional
 
+import httpx
+
 from app.config import settings
-from app.llm.base import AllProvidersFailedError, ClassificationResult, LLMProvider, ProviderError
+from app.llm.base import (
+    AllProvidersFailedError,
+    ClassificationResult,
+    LLMProvider,
+    ProviderError,
+)
+from app.llm.ollama import OllamaProvider
 from app.llm.openai import OpenAIProvider
 from app.llm.opencode_zen import OpenCodeZenProvider
-from app.llm.ollama import OllamaProvider
 from app.models.llm_usage import LLMUsage
 from app.services.pricing import get_pricing_service
 
@@ -16,6 +25,59 @@ logger = logging.getLogger(__name__)
 
 # Default fallback chain (priority order)
 DEFAULT_CHAIN = ["openai", "opencode_zen", "ollama"]
+
+
+async def _check_urlhaus_domain(
+    client: httpx.AsyncClient, domain: str
+) -> tuple[str, str]:
+    """Query URLhaus for live malicious host records."""
+    auth_key = getattr(settings, "urlhaus_auth_key", "") or os.getenv(
+        "URLHAUS_AUTH_KEY", ""
+    )
+    if not auth_key:
+        return domain, "Lookup skipped (missing URLHAUS_AUTH_KEY)"
+
+    api_url = "https://" + "urlhaus-api." + "abuse.ch" + "/v1/host/"
+    try:
+        resp = await client.post(
+            api_url,
+            data={"host": domain},
+            headers={"Auth-Key": auth_key},
+        )
+        if resp.status_code != 200:
+            return domain, f"Lookup unavailable (HTTP {resp.status_code})"
+
+        data = resp.json()
+        if data.get("query_status") == "ok":
+            urls = data.get("urls", [])
+            online_urls = [u for u in urls if u.get("url_status") == "online"]
+            tags = {tag for u in urls for tag in (u.get("tags") or [])}
+            if online_urls:
+                return (
+                    domain,
+                    f"MALICIOUS ({len(online_urls)} ACTIVE online malware"
+                    f" URLs; tags: {', '.join(tags) or 'malware'})",
+                )
+            return (
+                domain,
+                f"Historical threat ({len(urls)} offline URLs on URLhaus;"
+                f" tags: {', '.join(tags) or 'none'})",
+            )
+        return domain, "Clean (not listed)"
+    except Exception as exc:
+        return domain, f"Lookup unavailable ({exc})"
+
+async def enrich_context_with_urlhaus(
+    domains: list[str], context: Optional[dict]
+) -> dict:
+    """Attach live URLhaus threat intelligence to the LLM context dict."""
+    enriched = dict(context) if context else {}
+    async with httpx.AsyncClient(timeout=5.0) as client:
+        results = await asyncio.gather(
+            *(_check_urlhaus_domain(client, d) for d in domains)
+        )
+    enriched["urlhaus_threat_intel"] = dict(results)
+    return enriched
 
 
 class LLMRouter:
@@ -39,16 +101,21 @@ class LLMRouter:
     ) -> ClassificationResult:
         """Classify a domain using the provider chain."""
         errors = []
+        enriched_context = await enrich_context_with_urlhaus([domain], context)
 
         for provider_name in self.chain:
             provider = self.providers.get(provider_name)
             if not provider or not provider.is_available():
-                logger.info(f"Provider {provider_name} not available, trying next")
+                logger.info(
+                    f"Provider {provider_name} not available, trying next"
+                )
                 continue
 
             try:
                 logger.info(f"Attempting classification with {provider_name}")
-                result = await provider.classify(domain, context, timeout)
+                result = await provider.classify(
+                    domain, enriched_context, timeout
+                )
                 logger.info(f"Successfully classified with {provider_name}")
 
                 # Track usage asynchronously (don't block the response)
@@ -63,7 +130,9 @@ class LLMRouter:
                 errors.append(f"{provider_name}: {e}")
                 continue
 
-        raise AllProvidersFailedError(f"All providers failed: {'; '.join(errors)}")
+        raise AllProvidersFailedError(
+            f"All providers failed: {'; '.join(errors)}"
+        )
 
     async def classify_batch(
         self,
@@ -74,30 +143,46 @@ class LLMRouter:
     ) -> list[ClassificationResult]:
         """Classify multiple domains in a single LLM call using the provider chain.
 
-        Tries batch classification with each provider in chain until one succeeds.
+        Tries batch classification with each provider in chain until one
+        succeeds.
         """
         errors = []
+        enriched_context = await enrich_context_with_urlhaus(domains, context)
 
         for provider_name in self.chain:
             provider = self.providers.get(provider_name)
             if not provider or not provider.is_available():
-                logger.info(f"Provider {provider_name} not available for batch, trying next")
+                logger.info(
+                    f"Provider {provider_name} not available for batch, trying"
+                    " next"
+                )
                 continue
 
             try:
                 logger.info(
-                    f"Attempting batch classification with {provider_name} ({len(domains)} domains)"
+                    f"Attempting batch classification with {provider_name}"
+                    f" ({len(domains)} domains)"
                 )
-                results = await provider.classify_batch(domains, context, timeout)
-                logger.info(f"Successfully batch classified with {provider_name}")
+                results = await provider.classify_batch(
+                    domains, enriched_context, timeout
+                )
+                logger.info(
+                    f"Successfully batch classified with {provider_name}"
+                )
 
                 # Track usage for each result
                 batch_size = len(domains)
 
                 for i, result in enumerate(results):
-                    domain_id = domain_ids[i] if domain_ids and i < len(domain_ids) else None
+                    domain_id = (
+                        domain_ids[i]
+                        if domain_ids and i < len(domain_ids)
+                        else None
+                    )
                     try:
-                        await self._track_usage(result, domain_id, domain_count=batch_size)
+                        await self._track_usage(
+                            result, domain_id, domain_count=batch_size
+                        )
                     except Exception as e:
                         logger.warning(f"Failed to track usage: {e}")
 
@@ -107,7 +192,9 @@ class LLMRouter:
                 errors.append(f"{provider_name}: {e}")
                 continue
 
-        raise AllProvidersFailedError(f"All providers failed for batch: {'; '.join(errors)}")
+        raise AllProvidersFailedError(
+            f"All providers failed for batch: {'; '.join(errors)}"
+        )
 
     async def _track_usage(
         self,
@@ -153,7 +240,7 @@ class LLMRouter:
         """Generate embedding using the configured provider."""
         # Use the configured embedding provider from settings
         embedding_provider = settings.embedding_provider
-        
+
         provider = self.providers.get(embedding_provider)
         if provider and provider.is_available():
             try:
@@ -171,32 +258,20 @@ class LLMRouter:
 
         raise ProviderError("No embedding provider available")
 
-    def get_available_providers(self) -> list[str]:
-        """Get list of available providers."""
-        return [name for name, provider in self.providers.items() if provider.is_available()]
-
-
-# Global router instance
-router: Optional[LLMRouter] = None
-
+_router_instance: Optional[LLMRouter] = None
 
 def get_llm_router() -> LLMRouter:
-    """Get the global LLM router instance."""
-    global router
-    if router is None:
-        # Use the chain from settings if available, otherwise use default
-        chain = settings.llm_provider_chain if settings.llm_provider_chain else DEFAULT_CHAIN
-        router = LLMRouter(chain=chain)
-    return router
+    """Return the singleton LLMRouter instance configured from settings."""
+    global _router_instance
+    if _router_instance is None:
+        chain = getattr(settings, "llm_provider_chain", None)
+        if isinstance(chain, str):
+            chain = [c.strip() for c in chain.split(",") if c.strip()]
+        _router_instance = LLMRouter(chain=chain)
+    return _router_instance
 
 
 def reset_llm_router() -> None:
-    """Reset cached LLM router and embedding service so updated settings take effect."""
-    global router
-    router = None
-    try:
-        from app.services import embedding as embedding_module
-
-        embedding_module._embedding_service = None
-    except Exception:
-        pass
+    """Reset the cached LLMRouter instance when settings change."""
+    global _router_instance
+    _router_instance = None

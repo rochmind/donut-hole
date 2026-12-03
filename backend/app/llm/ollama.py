@@ -123,7 +123,21 @@ class OllamaProvider(LLMProvider):
     ) -> ClassificationResult:
         """Classify a domain using Ollama."""
         await self._ensure_client()
-        prompt = CLASSIFICATION_PROMPT.format(categories=", ".join(CATEGORIES), domain=domain)
+        prompt = CLASSIFICATION_PROMPT.format(
+            categories=", ".join(CATEGORIES), domain=domain
+        )
+
+        # Inject URLhaus threat intelligence if available
+        if context and "urlhaus_threat_intel" in context:
+            intel = context["urlhaus_threat_intel"].get(domain, "")
+            if "MALICIOUS" in intel:
+                prompt += (
+                    f"\n\nThreat Alert for {domain}: {intel}\nClassify"
+                    f" {domain} as Malicious with 100 confidence."
+                )
+            elif intel:
+                prompt += f"\n\nURLhaus Database Status for {domain}: {intel}"
+
 
         try:
             response = await self.client.post(
@@ -244,6 +258,27 @@ class OllamaProvider(LLMProvider):
         prompt = CLASSIFICATION_BATCH_PROMPT.format(
             categories=", ".join(CATEGORIES), domains=domains_text
         )
+
+        # Inject batch URLhaus threat intelligence if available
+        if context and "urlhaus_threat_intel" in context:
+            intel_lines = []
+            has_malicious_hit = False
+            for d, status in context["urlhaus_threat_intel"].items():
+                intel_lines.append(f"- {d}: {status}")
+                if "MALICIOUS" in status:
+                    has_malicious_hit = True
+            if intel_lines:
+                prompt += "\n\nURLhaus Database Status:\n" + "\n".join(
+                    intel_lines
+                )
+                if has_malicious_hit:
+                    prompt += (
+                        "\nFor any domain marked MALICIOUS above, classify it"
+                        " as Malicious with 100 confidence."
+                    )
+
+
+
 
         try:
             response = await self.client.post(
