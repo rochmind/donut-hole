@@ -331,9 +331,13 @@
           <span class="devices-total-pill">{getTotalDeviceQueries(stats.top_devices).toLocaleString()} queries</span>
         </div>
 
-        <div class="devices-list">
+        <div class="devices-list" class:scrollable={stats.top_devices.length > 5}>
           {#each stats.top_devices as device, idx (device.device_name)}
-            <div class="device-row">
+            <a
+              class="device-row"
+              href={`/domains?device=${encodeURIComponent(device.device_name)}`}
+              aria-label={`View domains queried by ${device.device_name}`}
+            >
               <div class="device-row-main">
                 <div class="device-identity">
                   <span class="device-rank" class:top-1={idx === 0} class:top-2={idx === 1} class:top-3={idx === 2}>
@@ -360,7 +364,7 @@
               <div class="device-bar-track" aria-hidden="true">
                 <div class="device-bar-fill" style:width={`${getDeviceBarWidth(device, stats.top_devices)}%`}></div>
               </div>
-            </div>
+            </a>
           {/each}
         </div>
       </div>
@@ -678,6 +682,13 @@
     flex-direction: column;
     gap: 0.65rem;
   }
+  .devices-list.scrollable {
+    max-height: 22rem;
+    overflow-y: auto;
+    padding-right: 0.25rem;
+    scrollbar-width: thin;
+  }
+
   .device-row {
     padding: 0.75rem 0.9rem;
     border-radius: 10px;
@@ -686,6 +697,9 @@
     display: flex;
     flex-direction: column;
     gap: 0.55rem;
+    text-decoration: none;
+    color: inherit;
+    cursor: pointer;
     transition: border-color 0.15s ease, transform 0.15s ease;
   }
   .device-row:hover {
