@@ -1,14 +1,23 @@
-"""LLM router with chain fallback."""
+"""LLM router with chain fallback and Gemini threat enrichment."""
 
+import asyncio
 import logging
+import os
 import uuid
 from typing import Optional
 
+import httpx
+
 from app.config import settings
-from app.llm.base import AllProvidersFailedError, ClassificationResult, LLMProvider, ProviderError
+from app.llm.base import (
+    AllProvidersFailedError,
+    ClassificationResult,
+    LLMProvider,
+    ProviderError,
+)
+from app.llm.ollama import OllamaProvider
 from app.llm.openai import OpenAIProvider
 from app.llm.opencode_zen import OpenCodeZenProvider
-from app.llm.ollama import OllamaProvider
 from app.models.llm_usage import LLMUsage
 from app.services.pricing import get_pricing_service
 
@@ -16,6 +25,52 @@ logger = logging.getLogger(__name__)
 
 # Default fallback chain (priority order)
 DEFAULT_CHAIN = ["openai", "opencode_zen", "ollama"]
+
+
+async def _check_urlgemini_domain(domain: str) -> tuple[str, str]:
+    """Query Gemini (gemini-flash-latest) for malicious domain threat intelligence."""
+    api_key = getattr(settings, "gemini_api_key", "") or os.getenv("GEMINI_API_KEY", "")
+    if not api_key:
+        return domain, "Lookup skipped (missing GEMINI_API_KEY)"
+
+    def _run_check() -> str:
+        from google import genai
+
+        client = genai.Client(api_key=api_key)
+        response = client.models.generate_content(
+            model="gemini-3.5-flash-lite",
+            contents=(
+                f"Assess the domain '{domain}' for DNS blocking. Reply in one short line "
+                "starting with MALICIOUS (malware, phishing, C2, typosquatting), "
+                "ADS (ad serving, ad networks, banners), "
+                "TRACKERS (analytics, telemetry, user tracking), "
+                "SUSPICIOUS, or LEGITIMATE (core web/app infrastructure, not ads/trackers), "
+                "followed by a brief reason."
+            ),
+        )
+
+        return (response.text or "").strip() or "LEGITIMATE (no threats detected)"
+
+    try:
+        result = await asyncio.to_thread(_run_check)
+        return domain, result
+    except Exception as exc:
+        return domain, f"Lookup unavailable ({exc})"
+
+async def enrich_context_with_urlgemini(
+    domains: list[str], context: Optional[dict]
+) -> dict:
+    """Attach live URLgemini threat intelligence to the LLM context dict."""
+    enriched = dict(context) if context else {}
+    semaphore = asyncio.Semaphore(5)
+
+    async def _bounded_check(d: str) -> tuple[str, str]:
+        async with semaphore:
+            return await _check_urlgemini_domain(d)
+
+    results = await asyncio.gather(*(_bounded_check(d) for d in domains))
+    enriched["urlgemini_threat_intel"] = dict(results)
+    return enriched
 
 
 class LLMRouter:
@@ -39,16 +94,21 @@ class LLMRouter:
     ) -> ClassificationResult:
         """Classify a domain using the provider chain."""
         errors = []
+        enriched_context = await enrich_context_with_urlgemini([domain], context)
 
         for provider_name in self.chain:
             provider = self.providers.get(provider_name)
             if not provider or not provider.is_available():
-                logger.info(f"Provider {provider_name} not available, trying next")
+                logger.info(
+                    f"Provider {provider_name} not available, trying next"
+                )
                 continue
 
             try:
                 logger.info(f"Attempting classification with {provider_name}")
-                result = await provider.classify(domain, context, timeout)
+                result = await provider.classify(
+                    domain, enriched_context, timeout
+                )
                 logger.info(f"Successfully classified with {provider_name}")
 
                 # Track usage asynchronously (don't block the response)
@@ -63,7 +123,9 @@ class LLMRouter:
                 errors.append(f"{provider_name}: {e}")
                 continue
 
-        raise AllProvidersFailedError(f"All providers failed: {'; '.join(errors)}")
+        raise AllProvidersFailedError(
+            f"All providers failed: {'; '.join(errors)}"
+        )
 
     async def classify_batch(
         self,
@@ -74,30 +136,46 @@ class LLMRouter:
     ) -> list[ClassificationResult]:
         """Classify multiple domains in a single LLM call using the provider chain.
 
-        Tries batch classification with each provider in chain until one succeeds.
+        Tries batch classification with each provider in chain until one
+        succeeds.
         """
         errors = []
+        enriched_context = await enrich_context_with_urlgemini(domains, context)
 
         for provider_name in self.chain:
             provider = self.providers.get(provider_name)
             if not provider or not provider.is_available():
-                logger.info(f"Provider {provider_name} not available for batch, trying next")
+                logger.info(
+                    f"Provider {provider_name} not available for batch, trying"
+                    " next"
+                )
                 continue
 
             try:
                 logger.info(
-                    f"Attempting batch classification with {provider_name} ({len(domains)} domains)"
+                    f"Attempting batch classification with {provider_name}"
+                    f" ({len(domains)} domains)"
                 )
-                results = await provider.classify_batch(domains, context, timeout)
-                logger.info(f"Successfully batch classified with {provider_name}")
+                results = await provider.classify_batch(
+                    domains, enriched_context, timeout
+                )
+                logger.info(
+                    f"Successfully batch classified with {provider_name}"
+                )
 
                 # Track usage for each result
                 batch_size = len(domains)
 
                 for i, result in enumerate(results):
-                    domain_id = domain_ids[i] if domain_ids and i < len(domain_ids) else None
+                    domain_id = (
+                        domain_ids[i]
+                        if domain_ids and i < len(domain_ids)
+                        else None
+                    )
                     try:
-                        await self._track_usage(result, domain_id, domain_count=batch_size)
+                        await self._track_usage(
+                            result, domain_id, domain_count=batch_size
+                        )
                     except Exception as e:
                         logger.warning(f"Failed to track usage: {e}")
 
@@ -107,7 +185,9 @@ class LLMRouter:
                 errors.append(f"{provider_name}: {e}")
                 continue
 
-        raise AllProvidersFailedError(f"All providers failed for batch: {'; '.join(errors)}")
+        raise AllProvidersFailedError(
+            f"All providers failed for batch: {'; '.join(errors)}"
+        )
 
     async def _track_usage(
         self,
@@ -153,7 +233,7 @@ class LLMRouter:
         """Generate embedding using the configured provider."""
         # Use the configured embedding provider from settings
         embedding_provider = settings.embedding_provider
-        
+
         provider = self.providers.get(embedding_provider)
         if provider and provider.is_available():
             try:
@@ -171,32 +251,20 @@ class LLMRouter:
 
         raise ProviderError("No embedding provider available")
 
-    def get_available_providers(self) -> list[str]:
-        """Get list of available providers."""
-        return [name for name, provider in self.providers.items() if provider.is_available()]
-
-
-# Global router instance
-router: Optional[LLMRouter] = None
-
+_router_instance: Optional[LLMRouter] = None
 
 def get_llm_router() -> LLMRouter:
-    """Get the global LLM router instance."""
-    global router
-    if router is None:
-        # Use the chain from settings if available, otherwise use default
-        chain = settings.llm_provider_chain if settings.llm_provider_chain else DEFAULT_CHAIN
-        router = LLMRouter(chain=chain)
-    return router
+    """Return the singleton LLMRouter instance configured from settings."""
+    global _router_instance
+    if _router_instance is None:
+        chain = getattr(settings, "llm_provider_chain", None)
+        if isinstance(chain, str):
+            chain = [c.strip() for c in chain.split(",") if c.strip()]
+        _router_instance = LLMRouter(chain=chain)
+    return _router_instance
 
 
 def reset_llm_router() -> None:
-    """Reset cached LLM router and embedding service so updated settings take effect."""
-    global router
-    router = None
-    try:
-        from app.services import embedding as embedding_module
-
-        embedding_module._embedding_service = None
-    except Exception:
-        pass
+    """Reset the cached LLMRouter instance when settings change."""
+    global _router_instance
+    _router_instance = None

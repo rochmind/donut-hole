@@ -40,6 +40,8 @@
   let status = $state<FilterStatus>('ALL');
   let group = $state<FilterGroup>('none');
   let search = $state('');
+  let device = $state('');
+  let devices = $state<string[]>([]);
   let initialPage = $state(1);
   let initialLoad = $state(false);
   let selectedCategoryBreakdown: { category: string; count: number }[] = $state([]);
@@ -84,26 +86,30 @@
     category = filters.category;
     status = filters.status;
     search = filters.search;
+    device = filters.device;
     group = filters.group;
     initialPage = filters.page;
 
     initialLoad = true;
     loadDomains(initialPage);
+    api.getDevices().then((list) => {
+      devices = Array.isArray(list) ? list : [];
+    }).catch(() => {});
   });
 
   async function updateUrlParams(nextPage: number) {
     const params = new URLSearchParams(page.url.searchParams);
-    syncFiltersToUrl(params, { sort, order, category, status, search, group }, nextPage);
+    syncFiltersToUrl(params, { sort, order, category, status, search, device, group }, nextPage);
     await goto(`/domains?${params.toString()}`, { replaceState: true, noScroll: true });
   }
   
   async function loadDomains(page = 1) {
     loading = true;
     try {
-      const filterState: FilterState = { sort, order, category, status, search, group };
+      const filterState: FilterState = { sort, order, category, status, search, device, group };
       const result = await api.getDomains({
         page,
-        limit: 50,
+        limit: 25,
         ...buildApiFilters(filterState)
       });
       // API returns result.items, fallback to result.domains for compatibility
@@ -398,9 +404,9 @@
         </div>
       </div>
 
-      <div class="filter-group" role="group" aria-label="Filter by category">
+      <div class="filter-group filter-group-full" role="group" aria-label="Filter by category">
         <span class="filter-group-label">Category</span>
-        <div class="pill-row pill-row-scroll">
+        <div class="pill-row">
           <button
             type="button"
             class="pill"
@@ -425,7 +431,31 @@
       </div>
 
       <div class="filter-trailing">
-        <div class="search-wrapper">
+        <div class="filter-group">
+          <label class="filter-group-label" for="device-filter">Device</label>
+          <select
+            id="device-filter"
+            class="device-select"
+            value={device}
+            onchange={(e) => {
+              device = e.currentTarget.value;
+              updateUrlParams(1);
+              loadDomains(1);
+            }}
+            aria-label="Filter by device"
+          >
+            <option value="">All devices</option>
+            {#if device && !devices.includes(device)}
+              <option value={device}>{device}</option>
+            {/if}
+            {#each devices as dev}
+              <option value={dev}>{dev}</option>
+            {/each}
+          </select>
+        </div>
+
+        <div class="filter-actions">
+          <div class="search-wrapper">
           <input
             id="domain-search"
             class="search-input"
@@ -461,6 +491,7 @@
           >
             Next ›
           </button>
+          </div>
         </div>
       </div>
     </div>
@@ -552,13 +583,21 @@
     flex-wrap: wrap;
   }
 
-  .pill-row-scroll {
-    flex-wrap: wrap;
-    min-width: 0; /* flex item must be allowed to shrink for overflow-x to work */
-    max-width: 36rem;
-    overflow-x: auto;
-    flex-wrap: nowrap;
-    scrollbar-width: thin;
+  .filter-group-full {
+    flex-basis: 100%;
+  }
+
+  .device-select {
+    height: 2.125rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-fg);
+    padding: 0 0.65rem;
+    font-size: 0.875rem;
+    width: fit-content;
+    min-width: 12rem;
+    max-width: 100%;
   }
 
   .pill {
@@ -595,6 +634,16 @@
     display: flex;
     gap: 0.75rem;
     align-items: flex-end;
+    justify-content: space-between;
+    flex-basis: 100%;
+    flex-wrap: wrap;
+  }
+
+  .filter-actions {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    flex-wrap: wrap;
     margin-left: auto;
   }
 
@@ -774,5 +823,39 @@
       margin-left: 0;
       width: 100%;
     }
+    .filter-actions {
+      margin-left: 0;
+      width: 100%;
+    }
+  }
+
+  .device-filter-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.35rem 0.65rem;
+    border-radius: 9999px;
+    background: var(--bg-tertiary, rgba(59, 130, 246, 0.14));
+    border: 1px solid var(--accent-primary, #3b82f6);
+    color: var(--text-primary);
+    font-size: 0.8125rem;
+    white-space: nowrap;
+  }
+
+  .device-filter-clear {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: none;
+    border: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-size: 1rem;
+    line-height: 1;
+    padding: 0 0.15rem;
+  }
+
+  .device-filter-clear:hover {
+    color: var(--text-primary);
   }
 </style>

@@ -15,6 +15,7 @@ from app.core.dependencies import get_current_user
 from app.database import get_db
 from app.models.classification import Classification
 from app.models.decision import Decision
+from app.models.device_queries import DeviceQueries
 from app.models.domain import Domain
 from app.schemas.domain import (
     DeviceQueryRow,
@@ -166,6 +167,7 @@ async def list_domains(
     category: Optional[str] = Query(None),
     status: Optional[str] = Query(None),
     search: Optional[str] = Query(None),
+    device: Optional[str] = Query(None),
     group: Optional[str] = Query(None),
     db: AsyncSession = Depends(get_db),
     user: str = Depends(get_current_user),
@@ -233,6 +235,14 @@ async def list_domains(
         lowered_categories = [value.lower() for value in requested_categories]
         query = query.where(func.lower(Classification.category).in_(lowered_categories))
 
+    if device is not None:
+        trimmed_device = device.strip()
+        if not trimmed_device:
+            raise HTTPException(status_code=422, detail="Device value must not be empty")
+        query = query.where(
+            Domain.device_queries.any(DeviceQueries.device_name == trimmed_device)
+        )
+
     if normalized_status:
         if not decision_joined:
             query = query.outerjoin(Decision)
@@ -297,6 +307,20 @@ async def list_domains(
         },
         groups=groups,
     )
+
+
+@router.get("/devices", response_model=list[str])
+async def list_domain_devices(
+    db: AsyncSession = Depends(get_db),
+    user: str = Depends(get_current_user),
+):
+    """List distinct device names ordered by total query count."""
+    result = await db.execute(
+        select(DeviceQueries.device_name)
+        .group_by(DeviceQueries.device_name)
+        .order_by(func.sum(DeviceQueries.query_count).desc(), DeviceQueries.device_name.asc())
+    )
+    return [row[0] for row in result.all()]
 
 
 @router.get("/stats", response_model=dict)

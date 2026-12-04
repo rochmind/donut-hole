@@ -9,13 +9,14 @@ ENV HOST_HEADER=x-forwarded-host
 
 # Install dependencies
 COPY package.json package-lock.json* ./
-RUN npm install
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci
 
 # Copy source
 COPY . .
 
-# Build the application
-RUN npx svelte-kit sync && npm run build
+# Sync SvelteKit types/routes (container runs dev server)
+RUN npx svelte-kit sync
 
 # Expose port
 EXPOSE 5173

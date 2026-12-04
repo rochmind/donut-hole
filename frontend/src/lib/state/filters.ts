@@ -40,6 +40,7 @@ export interface FilterState {
   category: CategoryFilterValue[];
   status: FilterStatus;
   search: string;
+  device: string;
   group: FilterGroup;
 }
 
@@ -53,6 +54,7 @@ export const DEFAULT_FILTER_STATE: FilterState = {
   category: [],
   status: 'ALL',
   search: '',
+  device: '',
   group: 'none'
 };
 
@@ -88,10 +90,13 @@ export function parseFilterState(
   const rawSearch = searchParams.get('search');
   const search = rawSearch ?? defaults.search;
 
+  const rawDevice = searchParams.get('device');
+  const device = rawDevice?.trim() ?? defaults.device;
+
   const rawGroup = searchParams.get('group');
   const group = rawGroup && GROUP_OPTIONS.includes(rawGroup as FilterGroup) ? (rawGroup as FilterGroup) : defaults.group;
 
-  return { page, sort, order, status, category, search, group };
+  return { page, sort, order, status, category, search, device, group };
 }
 
 export function syncFiltersToUrl(params: URLSearchParams, filters: FilterState, nextPage: number): URLSearchParams {
@@ -119,6 +124,13 @@ export function syncFiltersToUrl(params: URLSearchParams, filters: FilterState, 
     params.delete('search');
   }
 
+  const trimmedDevice = filters.device.trim();
+  if (trimmedDevice) {
+    params.set('device', trimmedDevice);
+  } else {
+    params.delete('device');
+  }
+
   if (filters.group && filters.group !== 'none') {
     params.set('group', filters.group);
   } else {
@@ -134,6 +146,7 @@ export interface ApiFilterParams {
   category?: string;
   status?: string;
   search?: string;
+  device?: string;
 }
 
 export function buildApiFilters(filters: FilterState): ApiFilterParams {
@@ -155,6 +168,11 @@ export function buildApiFilters(filters: FilterState): ApiFilterParams {
   const trimmedSearch = filters.search.trim();
   if (trimmedSearch) {
     payload.search = trimmedSearch;
+  }
+
+  const trimmedDevice = filters.device.trim();
+  if (trimmedDevice) {
+    payload.device = trimmedDevice;
   }
 
   return payload;

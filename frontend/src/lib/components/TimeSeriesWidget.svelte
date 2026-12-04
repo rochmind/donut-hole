@@ -21,6 +21,7 @@
     emptyMessage?: string;
   } = $props();
 
+  let selectedPeriod = $state<TimeSeriesPeriod>(period);
   let items = $state<TimeSeriesItem[]>([]);
   let loading = $state(true);
   let error = $state<string | null>(null);
@@ -48,7 +49,7 @@
     loading = true;
     error = null;
     try {
-      const response = await client.getTimeSeries(period);
+      const response = await client.getTimeSeries(selectedPeriod);
       items = response?.items ?? [];
     } catch (err) {
       error = err instanceof Error ? err.message : 'Unable to load time series data';
@@ -76,6 +77,19 @@
       <h2>{title}</h2>
     </div>
     <div class="ts-meta">
+      <div class="period-toggle" role="group" aria-label="Time series period">
+        {#each (['day', 'week', 'month'] as const) as opt}
+          <button
+            type="button"
+            class="period-btn"
+            class:active={selectedPeriod === opt}
+            aria-pressed={selectedPeriod === opt}
+            onclick={() => (selectedPeriod = opt)}
+          >
+            {opt === 'day' ? 'Day' : opt === 'week' ? 'Week' : 'Month'}
+          </button>
+        {/each}
+      </div>
       <span>{dayCount} {dayCount === 1 ? 'day' : 'days'}</span>
       <span>{categoryCount} {categoryCount === 1 ? 'category' : 'categories'}</span>
       <button
@@ -106,7 +120,7 @@
       <p>{emptyMessage}</p>
     </div>
   {:else}
-    <ul class="entries">
+    <ul class="entries" class:scrollable={sortedItems.length > 10}>
       {#each sortedItems as item}
         <li>
           <a class="entry-link" href={`/domains?category=${encodeURIComponent(item.category)}`}>
@@ -259,5 +273,39 @@
 
   .sort-toggle-btn:hover {
     background: rgba(148, 163, 184, 0.15);
+  }
+  .entries.scrollable {
+    max-height: 26rem;
+    overflow-y: auto;
+    padding-right: 0.25rem;
+    scrollbar-width: thin;
+  }
+
+  .period-toggle {
+    display: inline-flex;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm, 6px);
+    overflow: hidden;
+    background: var(--color-surface);
+  }
+
+  .period-btn {
+    border: none;
+    background: transparent;
+    color: var(--color-muted);
+    padding: 0.25rem 0.6rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 150ms ease, color 150ms ease;
+  }
+
+  .period-btn:hover {
+    color: var(--color-fg);
+  }
+
+  .period-btn.active {
+    background: var(--color-fg);
+    color: var(--color-surface);
   }
 </style>

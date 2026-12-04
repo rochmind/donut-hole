@@ -107,6 +107,7 @@ class ApiClient {
     category?: string;
     status?: string;
     search?: string;
+    device?: string;
     group?: string;
   } = {}) {
     const searchParams = new URLSearchParams();
@@ -116,6 +117,10 @@ class ApiClient {
       }
     });
     return this.request<any>(`/domains?${searchParams}`);
+  }
+
+  async getDevices() {
+    return this.request<string[]>('/domains/devices');
   }
 
   async ingestDomains() {
