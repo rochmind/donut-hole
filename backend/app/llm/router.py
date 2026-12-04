@@ -1,4 +1,4 @@
-"""LLM router with chain fallback and URLhaus threat enrichment."""
+"""LLM router with chain fallback and Gemini threat enrichment."""
 
 import asyncio
 import logging
@@ -27,56 +27,49 @@ logger = logging.getLogger(__name__)
 DEFAULT_CHAIN = ["openai", "opencode_zen", "ollama"]
 
 
-async def _check_urlhaus_domain(
-    client: httpx.AsyncClient, domain: str
-) -> tuple[str, str]:
-    """Query URLhaus for live malicious host records."""
-    auth_key = getattr(settings, "urlhaus_auth_key", "") or os.getenv(
-        "URLHAUS_AUTH_KEY", ""
-    )
-    if not auth_key:
-        return domain, "Lookup skipped (missing URLHAUS_AUTH_KEY)"
+async def _check_urlgemini_domain(domain: str) -> tuple[str, str]:
+    """Query Gemini (gemini-flash-latest) for malicious domain threat intelligence."""
+    api_key = getattr(settings, "gemini_api_key", "") or os.getenv("GEMINI_API_KEY", "")
+    if not api_key:
+        return domain, "Lookup skipped (missing GEMINI_API_KEY)"
 
-    api_url = "https://" + "urlhaus-api." + "abuse.ch" + "/v1/host/"
-    try:
-        resp = await client.post(
-            api_url,
-            data={"host": domain},
-            headers={"Auth-Key": auth_key},
+    def _run_check() -> str:
+        from google import genai
+
+        client = genai.Client(api_key=api_key)
+        response = client.models.generate_content(
+            model="gemini-3.5-flash-lite",
+            contents=(
+                f"Assess the domain '{domain}' for DNS blocking. Reply in one short line "
+                "starting with MALICIOUS (malware, phishing, C2, typosquatting), "
+                "ADS (ad serving, ad networks, banners), "
+                "TRACKERS (analytics, telemetry, user tracking), "
+                "SUSPICIOUS, or LEGITIMATE (core web/app infrastructure, not ads/trackers), "
+                "followed by a brief reason."
+            ),
         )
-        if resp.status_code != 200:
-            return domain, f"Lookup unavailable (HTTP {resp.status_code})"
 
-        data = resp.json()
-        if data.get("query_status") == "ok":
-            urls = data.get("urls", [])
-            online_urls = [u for u in urls if u.get("url_status") == "online"]
-            tags = {tag for u in urls for tag in (u.get("tags") or [])}
-            if online_urls:
-                return (
-                    domain,
-                    f"MALICIOUS ({len(online_urls)} ACTIVE online malware"
-                    f" URLs; tags: {', '.join(tags) or 'malware'})",
-                )
-            return (
-                domain,
-                f"Historical threat ({len(urls)} offline URLs on URLhaus;"
-                f" tags: {', '.join(tags) or 'none'})",
-            )
-        return domain, "Clean (not listed)"
+        return (response.text or "").strip() or "LEGITIMATE (no threats detected)"
+
+    try:
+        result = await asyncio.to_thread(_run_check)
+        return domain, result
     except Exception as exc:
         return domain, f"Lookup unavailable ({exc})"
 
-async def enrich_context_with_urlhaus(
+async def enrich_context_with_urlgemini(
     domains: list[str], context: Optional[dict]
 ) -> dict:
-    """Attach live URLhaus threat intelligence to the LLM context dict."""
+    """Attach live URLgemini threat intelligence to the LLM context dict."""
     enriched = dict(context) if context else {}
-    async with httpx.AsyncClient(timeout=5.0) as client:
-        results = await asyncio.gather(
-            *(_check_urlhaus_domain(client, d) for d in domains)
-        )
-    enriched["urlhaus_threat_intel"] = dict(results)
+    semaphore = asyncio.Semaphore(5)
+
+    async def _bounded_check(d: str) -> tuple[str, str]:
+        async with semaphore:
+            return await _check_urlgemini_domain(d)
+
+    results = await asyncio.gather(*(_bounded_check(d) for d in domains))
+    enriched["urlgemini_threat_intel"] = dict(results)
     return enriched
 
 
@@ -101,7 +94,7 @@ class LLMRouter:
     ) -> ClassificationResult:
         """Classify a domain using the provider chain."""
         errors = []
-        enriched_context = await enrich_context_with_urlhaus([domain], context)
+        enriched_context = await enrich_context_with_urlgemini([domain], context)
 
         for provider_name in self.chain:
             provider = self.providers.get(provider_name)
@@ -147,7 +140,7 @@ class LLMRouter:
         succeeds.
         """
         errors = []
-        enriched_context = await enrich_context_with_urlhaus(domains, context)
+        enriched_context = await enrich_context_with_urlgemini(domains, context)
 
         for provider_name in self.chain:
             provider = self.providers.get(provider_name)

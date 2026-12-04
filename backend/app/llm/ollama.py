@@ -127,17 +127,35 @@ class OllamaProvider(LLMProvider):
             categories=", ".join(CATEGORIES), domain=domain
         )
 
-        # Inject URLhaus threat intelligence if available
-        if context and "urlhaus_threat_intel" in context:
-            intel = context["urlhaus_threat_intel"].get(domain, "")
-            if "MALICIOUS" in intel:
-                prompt += (
-                    f"\n\nThreat Alert for {domain}: {intel}\nClassify"
-                    f" {domain} as Malicious with 100 confidence."
+        # Inject URLgemini threat intelligence if available
+        if context and "urlgemini_threat_intel" in context:
+            intel = context["urlgemini_threat_intel"].get(domain, "")
+            if intel.startswith("MALICIOUS"):
+                intel_lines.append(
+                    f"- {d}: {intel} -> MUST classify as Malicious with 100 confidence."
                 )
-            elif intel:
-                prompt += f"\n\nURLhaus Database Status for {domain}: {intel}"
-
+            elif intel.startswith("ADS"):
+                intel_lines.append(
+                    f"- {d}: {intel} -> MUST classify as Ads with 95 confidence."
+                )
+            elif intel.startswith("TRACKERS"):
+                intel_lines.append(
+                    f"- {d}: {intel} -> MUST classify as Trackers with 95 confidence."
+                )
+            elif intel.startswith("LEGITIMATE"):
+                intel_lines.append(
+                    f"- {d}: {intel} -> Verified legitimate. Classify as Legitimate "
+                    "(unless subdomain is strictly Ads or Trackers)."
+                )
+            elif intel.startswith("LEGITIMATE"):
+                prompt += (
+                    f"\n\nThreat Intel for {domain}: {intel}\n"
+                    f"Rule: {domain} is verified legitimate infrastructure. Classify it as "
+                    "Legitimate unless the subdomain is strictly for Ads or Trackers. "
+                    "Do NOT classify it as Malicious or Phishing."
+                )
+            elif intel and not intel.startswith("Lookup "):
+                prompt += f"\n\nThreat Intel for {domain}: {intel}"
 
         try:
             response = await self.client.post(
@@ -259,26 +277,33 @@ class OllamaProvider(LLMProvider):
             categories=", ".join(CATEGORIES), domains=domains_text
         )
 
-        # Inject batch URLhaus threat intelligence if available
-        if context and "urlhaus_threat_intel" in context:
+        # Inject batch URLgemini threat intelligence if available
+
+        if context and "urlgemini_threat_intel" in context:
             intel_lines = []
-            has_malicious_hit = False
-            for d, status in context["urlhaus_threat_intel"].items():
-                intel_lines.append(f"- {d}: {status}")
-                if "MALICIOUS" in status:
-                    has_malicious_hit = True
-            if intel_lines:
-                prompt += "\n\nURLhaus Database Status:\n" + "\n".join(
-                    intel_lines
-                )
-                if has_malicious_hit:
-                    prompt += (
-                        "\nFor any domain marked MALICIOUS above, classify it"
-                        " as Malicious with 100 confidence."
+            for d in domains:
+                intel = context["urlgemini_threat_intel"].get(d, "")
+                if intel.startswith("MALICIOUS"):
+                    intel_lines.append(
+                        f"- {d}: {intel} -> MUST classify as Malicious with 100 confidence."
                     )
-
-
-
+                elif intel.startswith("ADS"):
+                    intel_lines.append(
+                        f"- {d}: {intel} -> MUST classify as Ads with 95 confidence."
+                    )
+                elif intel.startswith("TRACKERS"):
+                    intel_lines.append(
+                        f"- {d}: {intel} -> MUST classify as Trackers with 95 confidence."
+                    )
+                elif intel.startswith("LEGITIMATE"):
+                    intel_lines.append(
+                        f"- {d}: {intel} -> Verified legitimate. Classify as Legitimate "
+                        "(unless subdomain is strictly Ads or Trackers)."
+                    )
+                elif intel and not intel.startswith("Lookup "):
+                    intel_lines.append(f"- {d}: {intel}")
+            if intel_lines:
+                prompt += "\n\nThreat Intelligence Rules:\n" + "\n".join(intel_lines)
 
         try:
             response = await self.client.post(

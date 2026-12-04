@@ -9,18 +9,20 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy project files
+# Install Python dependencies first for better layer caching
 COPY pyproject.toml ./
+ENV PIP_ROOT_USER_ACTION=ignore
+RUN --mount=type=cache,target=/root/.cache/pip \
+    mkdir -p app && \
+    pip install --upgrade pip && \
+    pip install -e .
+
+# Copy project files
 COPY alembic.ini ./
 COPY alembic ./alembic/
 COPY app ./app/
 COPY tests ./tests/
 COPY scripts ./scripts/
-
-# Install Python dependencies
-ENV PIP_ROOT_USER_ACTION=ignore
-RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -e .
 
 # Create exports directory
 RUN mkdir -p /app/exports

@@ -65,6 +65,7 @@ app = FastAPI(
     description="AI-enhanced Pi-hole domain classifier with vector-based learning",
     version=os.getenv("BACKEND_VERSION", "1.0.1"),
     lifespan=lifespan,
+    telemetry=False,
 )
 
 # CORS middleware
