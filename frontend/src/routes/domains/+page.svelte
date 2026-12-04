@@ -109,7 +109,7 @@
       const filterState: FilterState = { sort, order, category, status, search, device, group };
       const result = await api.getDomains({
         page,
-        limit: 50,
+        limit: 25,
         ...buildApiFilters(filterState)
       });
       // API returns result.items, fallback to result.domains for compatibility
