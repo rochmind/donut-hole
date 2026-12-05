@@ -1,7 +1,16 @@
 import { env } from '$env/dynamic/private';
+// @ts-ignore: undici is bundled in Node 20+ runtime
+import { Agent } from 'undici';
 import type { RequestHandler } from './$types';
 
 const BACKEND_URL = env.BACKEND_URL || 'http://backend:8343';
+
+// Allow long-running backend scans (30 minutes) without undici headersTimeout 502 errors
+const backendDispatcher = new Agent({
+  headersTimeout: 30 * 60 * 1000,
+  bodyTimeout: 30 * 60 * 1000,
+  connectTimeout: 30 * 1000,
+});
 
 // Headers to forward (exclude hop-by-hop headers)
 const FORWARD_HEADERS = [
@@ -33,22 +42,23 @@ async function proxyRequest(
   request: Request
 ): Promise<Response> {
   const backendUrl = `${BACKEND_URL}/api/${path}${search}`;
-  
+
   try {
     const headers = filterHeaders(request.headers);
-    
-    const fetchOptions: RequestInit = {
+
+    const fetchOptions: RequestInit & { dispatcher?: Agent } = {
       method,
       headers,
+      dispatcher: backendDispatcher,
     };
-    
+
     // Forward body for methods that have one
     if (['POST', 'PUT', 'PATCH'].includes(method)) {
       fetchOptions.body = await request.text();
     }
-    
+
     const response = await fetch(backendUrl, fetchOptions);
-    
+
     // Forward response headers
     const responseHeaders = new Headers();
     response.headers.forEach((value, key) => {
@@ -56,7 +66,7 @@ async function proxyRequest(
         responseHeaders.set(key, value);
       }
     });
-    
+
     return new Response(response.body, {
       status: response.status,
       statusText: response.statusText,
@@ -64,13 +74,16 @@ async function proxyRequest(
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown error';
-    return new Response(JSON.stringify({ 
-      error: 'Backend unavailable', 
-      details: message 
-    }), {
-      status: 502,
-      headers: { 'content-type': 'application/json' },
-    });
+    return new Response(
+      JSON.stringify({
+        error: 'Backend unavailable',
+        details: message,
+      }),
+      {
+        status: 502,
+        headers: { 'content-type': 'application/json' },
+      }
+    );
   }
 }
 

@@ -72,6 +72,73 @@ async def enrich_context_with_urlgemini(
     enriched["urlgemini_threat_intel"] = dict(results)
     return enriched
 
+async def _check_urlgemini_domains_batch(domains: list[str]) -> dict[str, str]:
+    """Query Gemini (gemini-3.5-flash-lite) in a single batched call for domain threat intel."""
+    if not domains:
+        return {}
+
+    api_key = getattr(settings, "gemini_api_key", "") or os.getenv("GEMINI_API_KEY", "")
+    if not api_key:
+        return {d: "Lookup skipped (missing GEMINI_API_KEY)" for d in domains}
+
+    def _run_batch_check() -> dict[str, str]:
+        import json
+        from google import genai
+        from google.genai import types
+
+        client = genai.Client(api_key=api_key)
+        domain_list = "\n".join(f"- {d}" for d in domains)
+        prompt = (
+            "Assess each domain below for DNS blocking. Return a JSON object mapping each exact "
+            "domain string to a one-line assessment starting with one of these exact prefixes: "
+            "MALICIOUS (malware, phishing, C2, typosquatting), "
+            "ADS (ad serving, ad networks, banners), "
+            "TRACKERS (analytics, telemetry, user tracking), "
+            "SUSPICIOUS, or "
+            "LEGITIMATE (core web/app infrastructure, not ads/trackers), "
+            "followed by a colon and a brief reason.\n\n"
+            f"Domains:\n{domain_list}"
+        )
+
+        response = client.models.generate_content(
+            model="gemini-3.5-flash-lite",
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                temperature=0.1,
+            ),
+        )
+        raw = (response.text or "").strip()
+        parsed = json.loads(raw) if raw else {}
+        return {
+            d: str(parsed.get(d, "LEGITIMATE: No threats detected")).strip()
+            for d in domains
+        }
+
+    try:
+        return await asyncio.to_thread(_run_batch_check)
+    except Exception as exc:
+        logger.warning(f"Gemini batch threat lookup failed: {exc}")
+        return {d: f"Lookup unavailable ({exc})" for d in domains}
+
+
+async def _check_urlgemini_domain(domain: str) -> tuple[str, str]:
+    """Single-domain helper wrapping the batched Gemini threat check."""
+    res = await _check_urlgemini_domains_batch([domain])
+    return domain, res.get(domain, "Lookup unavailable")
+
+
+async def enrich_context_with_urlgemini(
+    domains: list[str], context: Optional[dict]
+) -> dict:
+    """Attach live URLgemini threat intelligence to the LLM context dict in one API call."""
+    enriched = dict(context) if context else {}
+    unique_domains = list(dict.fromkeys(domains))
+    enriched["urlgemini_threat_intel"] = await _check_urlgemini_domains_batch(
+        unique_domains
+    )
+    return enriched
+
 
 class LLMRouter:
     """Router for LLM providers with chain fallback."""
