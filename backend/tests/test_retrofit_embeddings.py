@@ -63,6 +63,12 @@ class TestRetrofitStats:
 class TestEmbeddingRetrofit:
     """Tests for EmbeddingRetrofit class."""
 
+    @pytest.fixture(autouse=True)
+    def mock_embedding_service(self):
+        """Prevent loading the real embedding model during unit tests."""
+        with patch("retrofit_embeddings.get_embedding_service", return_value=MagicMock()):
+            yield
+
     @pytest.fixture
     def mock_session(self) -> AsyncMock:
         """Create mock database session."""
@@ -149,9 +155,11 @@ class TestEmbeddingRetrofit:
         # Setup mock to return no rows needing retrofit
         mock_result = MagicMock()
         mock_result.scalar.return_value = 0
+        mock_result.all.return_value = []
         mock_session.execute.return_value = mock_result
 
-        stats = await retrofit.run(mock_session)
+        with patch("retrofit_embeddings.get_embedding_service", return_value=MagicMock()):
+            stats = await retrofit.run(mock_session)
 
         # Should have processed 0 since no rows
         assert stats.processed == 0
@@ -178,7 +186,7 @@ class TestEmbeddingRetrofit:
         async def mock_execute(query):
             call_count[0] += 1
             # First two calls are count queries
-            if "count" in str(query).lower() or call_count[0] <= 2:
+            if call_count[0] <= 2:
                 return mock_count_result
             return mock_batch_result
 

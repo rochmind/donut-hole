@@ -40,3 +40,5 @@ EXPOSE 8343
 
 # Run migrations then start application
 ENTRYPOINT ["/app/docker-entrypoint.sh"]
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8343", "--log-level", "debug"]
