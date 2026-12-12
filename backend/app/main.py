@@ -26,10 +26,13 @@ from app.api.v1 import (
 from app.services.scheduler import get_scheduler
 
 # Configure logging
+# 1. Configure logging FIRST before importing local modules
+log_level = os.getenv("LOG_LEVEL", "INFO").upper()
 logging.basicConfig(
-    level=logging.DEBUG, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+    level=log_level,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    force=True,
 )
-
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
